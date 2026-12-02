@@ -57,6 +57,8 @@ textarea.field { resize: vertical; }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); }
 .idea { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--line); min-width: 0; }
 .idea:last-child { border-right: 0; }
+img.shot { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; background: #F3EDE0; }
+div.shot { background: repeating-linear-gradient(45deg,#F3EDE0,#F3EDE0 10px,#E9E1CF 10px,#E9E1CF 20px); border: 1px dashed #C9BB9E; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #6B5E4E; font-size: 12px; height: 150px; }
 .idea h3 { margin: 0; font-size: 16px; }
 .idea .steps { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink); }
 .idea .actions { display: flex; gap: 8px; margin-top: auto; }
@@ -73,6 +75,7 @@ textarea.field { resize: vertical; }
 .sched .quote { font-style: italic; }
 .sched .field { padding: 6px 8px; font-size: 13px; }
 .linkish { background: none; border: 0; padding: 0; color: #8a3d12; font-size: 12px; cursor: pointer; text-decoration: underline; align-self: flex-start; }
+.sched a.linkish { color: #8a3d12; }
 
 dialog { border: 0; border-radius: 16px; background: var(--paper); color: var(--ink); max-width: 420px; width: calc(100% - 32px); padding: 20px; }
 dialog::backdrop { background: rgba(0,0,0,.5); }

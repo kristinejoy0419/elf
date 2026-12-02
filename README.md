@@ -2,7 +2,7 @@
 
 Turn what's already in your house into Elf on the Shelf setups, then plan your week.
 
-Built from the "Elf on the Shelf" page mock. It's a static site with no build step and no backend.
+Built from the "Elf on the Shelf" page mock. It's plain HTML, CSS and JavaScript with a small Node server for the web idea feed.
 
 ## What it does
 
@@ -14,11 +14,27 @@ Everything is saved in your browser (localStorage), so it stays on the device yo
 
 ## Run it
 
-Open `index.html` in a browser, or serve the folder:
+You need Node 18 or newer. There's nothing to install.
 
 ```sh
-python3 -m http.server 8000
+npm start        # then open http://localhost:8000
+npm test
 ```
+
+You can still open `index.html` straight from disk. You'll get the built-in ideas only, since web ideas come from the server.
+
+## Ideas from YouTube and Reddit
+
+"Generate ideas" asks the server for Elf on the Shelf posts that mention your props. It searches once per prop (up to 5), keeps only results that mention the elf and at least one of your props, and caches each search for 6 hours. Web ideas show first, with a thumbnail and a link to the source, and the built-in list follows in the same card.
+
+Set these before `npm start`:
+
+| Variable | What it's for |
+| --- | --- |
+| `YOUTUBE_API_KEY` | A YouTube Data API v3 key from Google Cloud. Without it, YouTube is skipped. Each search uses 100 of the default 10,000 daily quota units. |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | A Reddit "script" app from reddit.com/prefs/apps. Without these, the server tries Reddit's public search, which Reddit often blocks from servers. |
+
+The page says which source is off or didn't answer.
 
 ## Files
 
@@ -26,7 +42,6 @@ python3 -m http.server 8000
 - `styles.css` holds the look from the mock.
 - `ideas.js` is the built-in idea library. Add ideas there.
 - `app.js` handles state, matching, and the calendar.
-
-## Not built yet
-
-The mock shows ideas pulled "from across the web" (YouTube and Reddit) with source screenshots. This version uses a built-in idea library instead, since pulling from the web needs a small backend.
+- `server.js` serves the page and `/api/ideas`.
+- `server/feed.js` searches YouTube and Reddit and matches results to your props.
+- `test/` has the tests.

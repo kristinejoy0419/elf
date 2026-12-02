@@ -14,11 +14,15 @@
     shelf: "Bookcase, 3 shelves",
     generated: false,
     weekOffset: 0,
-    schedule: {} // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
+    schedule: {}, // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
+    saved: {} // web ideas that were scheduled, by id, so the calendar can show them later
   };
 
   let state = load();
   state.weekOffset = 0;
+  // Web ideas from the server's YouTube/Reddit feed. Not saved; reloaded on "Generate ideas".
+  let feed = { status: "idle", ideas: [], sources: null };
+  const getIdea = (id) => byId[id] || state.saved[id] || feed.ideas.find((i) => i.id === id);
 
   function load() {
     try {
@@ -88,7 +92,8 @@
     const counts = {};
     for (const items of Object.values(state.schedule)) {
       for (const it of items) {
-        if (it.done && it.comment && byId[it.id]) for (const t of byId[it.id].tags) counts[t] = (counts[t] || 0) + 1;
+        const idea = getIdea(it.id);
+        if (it.done && it.comment && idea) for (const t of idea.tags || []) counts[t] = (counts[t] || 0) + 1;
       }
     }
     return counts;
@@ -157,6 +162,62 @@
     }));
   }
 
+  async function loadFeed() {
+    feed = { status: "loading", ideas: [], sources: null };
+    renderIdeas();
+    const q = new URLSearchParams({ props: state.props.join("|"), tags: state.picked.join("|") });
+    try {
+      const res = await fetch("/api/ideas?" + q);
+      if (!res.ok) throw new Error("status " + res.status);
+      const data = await res.json();
+      feed = { status: "ok", ideas: data.ideas || [], sources: data.sources || {} };
+    } catch (e) {
+      feed = { status: "offline", ideas: [], sources: null };
+    }
+    renderIdeas();
+  }
+
+  function rankedWeb() {
+    const avoid = dislikes();
+    const liked = likedTags();
+    const interests = interestWords();
+    return feed.ideas
+      .filter((i) => !avoid.some((a) => i.title.toLowerCase().includes(a)))
+      .map((idea) => {
+        let score = idea.uses.length * 2;
+        for (const t of idea.tags) { if (interests.includes(t)) score += 3; score += liked[t] || 0; }
+        return { idea, score };
+      })
+      .sort((a, b) => b.score - a.score);
+  }
+
+  function feedNote() {
+    if (feed.status === "loading") return "Looking on YouTube and Reddit…";
+    if (feed.status === "offline") return "Web ideas need the app's server (npm start). Showing the built-in list.";
+    if (feed.status !== "ok") return "";
+    const off = [];
+    if (feed.sources.youtube === "no-key") off.push("YouTube is off until a YouTube API key is set");
+    if (feed.sources.youtube === "error") off.push("YouTube didn't answer");
+    if (feed.sources.reddit === "error") off.push("Reddit didn't answer");
+    return off.join(" · ");
+  }
+
+  function renderWebIdea(idea) {
+    return el("article", { class: "idea" },
+      idea.thumbnail
+        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+        : el("div", { class: "shot" }, idea.source + " post"),
+      el("h3", {}, idea.title),
+      el("div", { class: "chips" },
+        el("span", { class: "tag" }, idea.source),
+        el("span", { class: "tag" }, "Uses: " + idea.uses.join(", ")),
+        ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
+      el("div", { class: "muted" }, "Uses " + idea.uses.length + " of your items · " + idea.author),
+      el("div", { class: "actions" },
+        el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule"),
+        el("a", { class: "ghost", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Source")));
+  }
+
   function renderIdeas() {
     const list = $("#idea-list");
     if (!state.generated) {
@@ -165,16 +226,25 @@
       return;
     }
     const ranked = rankedIdeas();
-    $("#ideas-meta").textContent = ranked.length + " idea" + (ranked.length === 1 ? "" : "s") +
-      " matched to your " + state.props.length + " item" + (state.props.length === 1 ? "" : "s");
-    if (!ranked.length) {
-      list.replaceChildren(el("div", { class: "empty" }, "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
+    const web = rankedWeb();
+    const n = state.props.length;
+    const counts = [];
+    if (web.length) counts.push(web.length + " from YouTube and Reddit");
+    if (ranked.length) counts.push(ranked.length + " from the built-in list");
+    $("#ideas-meta").textContent = [
+      (counts.join(" + ") || "No ideas") + " matched to your " + n + " item" + (n === 1 ? "" : "s"),
+      feedNote()
+    ].filter(Boolean).join(" · ");
+    if (!ranked.length && !web.length) {
+      list.replaceChildren(el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube and Reddit…" :
+        "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
-    list.replaceChildren(...ranked.map(({ idea, have }) =>
+    list.replaceChildren(...web.map(({ idea }) => renderWebIdea(idea)), ...ranked.map(({ idea, have }) =>
       el("article", { class: "idea" },
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
+          el("span", { class: "tag" }, "Elf planner"),
           el("span", { class: "tag" }, "Uses: " + have.join(", ")),
           ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
         el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))),
@@ -199,7 +269,7 @@
   }
 
   function renderScheduled(key, it, idx) {
-    const idea = byId[it.id];
+    const idea = getIdea(it.id);
     if (!idea) return null;
     const update = (patch) => { Object.assign(state.schedule[key][idx], patch); save(); renderWeek(); if (state.generated) renderIdeas(); };
     const fileId = "photo-" + key + "-" + idx;
@@ -208,7 +278,8 @@
       it.photo ? el("img", { src: it.photo, alt: "Photo of " + idea.title }) : null,
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
       el("div", { class: "chips" },
-        it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, "Planned · " + idea.minutes + " min")),
+        it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
+      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + idea.source) : null,
       it.done
         ? el("div", { class: "stack-sm" },
             el("label", { class: "muted", for: fileId }, it.photo ? "Replace photo" : "Add a photo"),
@@ -247,6 +318,8 @@
     $("#picker").showModal();
   }
   function schedule(key, id) {
+    const idea = getIdea(id);
+    if (idea && idea.url) state.saved[id] = idea;
     (state.schedule[key] = state.schedule[key] || []).push({ id, done: false, comment: "", photo: null });
     save(); renderWeek(); $("#picker").close();
   }
@@ -256,9 +329,9 @@
         d.name + " " + d.date.getDate(), el("span", { class: "muted" }, String((state.schedule[d.key] || []).length || "")))));
   }
   function pickIdea(day) {
-    openPicker("Add an idea for " + day.name + " " + day.date.getDate(), rankedIdeas().map(({ idea }) =>
+    openPicker("Add an idea for " + day.name + " " + day.date.getDate(), rankedWeb().concat(rankedIdeas()).map(({ idea }) =>
       el("button", { class: "ghost pick", type: "button", onclick: () => schedule(day.key, idea.id) },
-        idea.title, el("span", { class: "muted" }, idea.minutes + " min"))));
+        idea.title, el("span", { class: "muted" }, idea.minutes ? idea.minutes + " min" : idea.source))));
   }
 
   // ---------- events ----------
@@ -286,7 +359,7 @@
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
     $("#shelf-type").value = state.shelf;
     $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
-    $("#generate").addEventListener("click", () => { state.generated = true; save(); renderIdeas(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
+    $("#generate").addEventListener("click", () => { state.generated = true; save(); loadFeed(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
     $("#prev").addEventListener("click", () => { state.weekOffset--; save(); renderWeek(); });
     $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
@@ -296,4 +369,5 @@
   renderLights();
   bind();
   renderAll();
+  if (state.generated) loadFeed();
 })();

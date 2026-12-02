@@ -1,0 +1,162 @@
+// Finds Elf on the Shelf ideas on YouTube and Reddit that use the props you have.
+//
+// YouTube needs YOUTUBE_API_KEY (YouTube Data API v3).
+// Reddit uses REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (an app-only "script" app)
+// when set, and otherwise tries Reddit's public JSON search, which Reddit may block.
+
+const UA = "elf-on-the-shelf-planner/0.1";
+const MAX_PROPS = 5;
+const PER_QUERY = 10;
+const CACHE_MS = 6 * 60 * 60 * 1000;
+
+const cache = new Map(); // query url -> { at, items }
+
+// "Old magazines" -> ["old magazin", "magazin"]: the whole phrase and its last word.
+function norm(s) {
+  return s.toLowerCase().trim().replace(/s$/, "").replace(/e$/, "");
+}
+function propKeys(prop) {
+  const words = prop.toLowerCase().trim().split(/\s+/);
+  const keys = [norm(prop)];
+  const last = norm(words[words.length - 1] || "");
+  if (last.length >= 3 && !keys.includes(last)) keys.push(last);
+  return keys;
+}
+function matches(text, phrase) {
+  return propKeys(phrase).some((k) => k && text.includes(k));
+}
+
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+function httpsOnly(u) {
+  try {
+    const url = new URL(decodeEntities(u));
+    return url.protocol === "https:" ? url.href : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function getJSON(fetchImpl, url, init) {
+  const res = await fetchImpl(url, init);
+  if (!res.ok) throw new Error(url.split("?")[0] + " answered " + res.status);
+  return res.json();
+}
+
+async function cached(key, load, now) {
+  const hit = cache.get(key);
+  if (hit && now() - hit.at < CACHE_MS) return hit.items;
+  const items = await load();
+  cache.set(key, { at: now(), items });
+  return items;
+}
+
+// ---------- YouTube ----------
+async function searchYouTube(query, { fetchImpl, env, now }) {
+  const url = "https://www.googleapis.com/youtube/v3/search?" + new URLSearchParams({
+    part: "snippet", type: "video", maxResults: String(PER_QUERY), safeSearch: "strict",
+    q: query, key: env.YOUTUBE_API_KEY
+  });
+  return cached("yt:" + query, async () => {
+    const data = await getJSON(fetchImpl, url);
+    return (data.items || []).filter((it) => it.id && it.id.videoId).map((it) => ({
+      id: "yt-" + it.id.videoId,
+      source: "YouTube",
+      title: decodeEntities(it.snippet.title),
+      text: decodeEntities(it.snippet.title + " " + it.snippet.description),
+      url: "https://www.youtube.com/watch?v=" + encodeURIComponent(it.id.videoId),
+      thumbnail: httpsOnly(((it.snippet.thumbnails || {}).medium || (it.snippet.thumbnails || {}).default || {}).url),
+      author: decodeEntities(it.snippet.channelTitle)
+    }));
+  }, now);
+}
+
+// ---------- Reddit ----------
+let redditToken = null; // { token, until }
+async function redditAuth({ fetchImpl, env, now }) {
+  if (!env.REDDIT_CLIENT_ID || !env.REDDIT_CLIENT_SECRET) return null;
+  if (redditToken && redditToken.until > now()) return redditToken.token;
+  const basic = Buffer.from(env.REDDIT_CLIENT_ID + ":" + env.REDDIT_CLIENT_SECRET).toString("base64");
+  const data = await getJSON(fetchImpl, "https://www.reddit.com/api/v1/access_token", {
+    method: "POST",
+    headers: { Authorization: "Basic " + basic, "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=client_credentials"
+  });
+  redditToken = { token: data.access_token, until: now() + (data.expires_in - 60) * 1000 };
+  return redditToken.token;
+}
+
+async function searchReddit(query, ctx) {
+  const token = await redditAuth(ctx);
+  const base = token ? "https://oauth.reddit.com/search" : "https://www.reddit.com/search.json";
+  const url = base + "?" + new URLSearchParams({ q: query, limit: String(PER_QUERY), sort: "relevance", type: "link", raw_json: "1" });
+  const headers = { "User-Agent": UA };
+  if (token) headers.Authorization = "Bearer " + token;
+  return cached("rd:" + query, async () => {
+    const data = await getJSON(ctx.fetchImpl, url, { headers });
+    return ((data.data || {}).children || []).map((c) => c.data).filter((p) => p && !p.over_18).map((p) => {
+      const preview = p.preview && p.preview.images && p.preview.images[0];
+      const thumb = (preview && (preview.resolutions || []).slice(-2)[0]) || (preview && preview.source);
+      return {
+        id: "rd-" + p.id,
+        source: "Reddit",
+        title: decodeEntities(p.title),
+        text: decodeEntities(p.title + " " + (p.selftext || "")),
+        url: "https://www.reddit.com" + p.permalink,
+        thumbnail: httpsOnly(thumb ? thumb.url : p.thumbnail),
+        author: "r/" + p.subreddit
+      };
+    });
+  }, ctx.now);
+}
+
+// ---------- combine ----------
+async function findIdeas({ props = [], tags = [] }, opts = {}) {
+  const ctx = {
+    fetchImpl: opts.fetchImpl || globalThis.fetch,
+    env: opts.env || process.env,
+    now: opts.now || Date.now
+  };
+  const sources = {};
+  const jobs = [];
+  const queries = props.slice(0, MAX_PROPS).map((p) => '"elf on the shelf" ' + p);
+
+  if (ctx.env.YOUTUBE_API_KEY) {
+    sources.youtube = "ok";
+    jobs.push(Promise.all(queries.map((q) => searchYouTube(q, ctx)))
+      .catch((e) => { sources.youtube = "error"; console.warn("YouTube:", e.message); return []; }));
+  } else {
+    sources.youtube = "no-key";
+  }
+  sources.reddit = "ok";
+  jobs.push(Promise.all(queries.map((q) => searchReddit(q, ctx)))
+    .catch((e) => { sources.reddit = "error"; console.warn("Reddit:", e.message); return []; }));
+
+  const seen = new Set();
+  const ideas = [];
+  for (const batch of await Promise.all(jobs)) {
+    for (const item of batch.flat()) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const text = item.text.toLowerCase();
+      if (!/\belf\b/.test(text)) continue;
+      const uses = props.filter((p) => matches(text, p));
+      if (!uses.length) continue;
+      const matchedTags = tags.filter((t) => matches(text, t)).map((t) => t.toLowerCase());
+      const { text: _drop, ...rest } = item;
+      ideas.push({ ...rest, uses, tags: matchedTags });
+    }
+  }
+  ideas.sort((a, b) => (b.uses.length * 2 + b.tags.length * 3) - (a.uses.length * 2 + a.tags.length * 3));
+  return { ideas: ideas.slice(0, 24), sources };
+}
+
+function clearCache() {
+  cache.clear();
+  redditToken = null;
+}
+
+module.exports = { findIdeas, clearCache, propKeys };
