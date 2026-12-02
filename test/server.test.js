@@ -13,3 +13,15 @@ test("serves the app files and nothing else", async (t) => {
   assert.strictEqual((await fetch(base + "/package.json")).status, 404);
   assert.strictEqual((await fetch(base + "/../server.js")).status, 404);
 });
+
+test("saved planners keep photos small and limited", () => {
+  const { photoProblem, MAX_PHOTOS } = require("../server");
+  const photo = (n) => "data:image/jpeg;base64," + "A".repeat(n);
+  assert.strictEqual(photoProblem({ schedule: { "2026-12-01": [{ id: "a", photo: photo(50000) }] } }), null);
+  assert.strictEqual(photoProblem({ schedule: { "2026-12-01": [{ id: "a", photo: photo(300 * 1024) }] } }), "photo-too-big");
+  assert.strictEqual(photoProblem({ schedule: { "2026-12-01": [{ id: "a", photo: "data:image/svg+xml;base64,AAAA" }] } }), "photo-too-big");
+  const many = {};
+  for (let i = 0; i <= MAX_PHOTOS; i++) many["d" + i] = [{ id: "a", photo: photo(10) }];
+  assert.strictEqual(photoProblem({ schedule: many }), "too-many-photos");
+  assert.strictEqual(photoProblem({}), null);
+});
