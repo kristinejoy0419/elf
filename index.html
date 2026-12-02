@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elf on the Shelf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="lights" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" id="lights"></svg>
+
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1 class="h2 title">Elf on the Shelf</h1>
+      <p class="muted lede">Turn what's already in your house into shelf vignettes, then plan your week.</p>
+    </div>
+    <nav class="nav">
+      <a href="#shelf">Shelf</a>
+      <a href="#ideas">Ideas</a>
+      <a href="#calendar">Calendar</a>
+    </nav>
+  </header>
+
+  <section class="card stack" id="shelf">
+    <div>
+      <h2 class="h2">1. What do you have handy?</h2>
+      <p class="muted">Add props and materials. The generator only suggests ideas you can actually build.</p>
+    </div>
+    <div class="chips" id="props"></div>
+
+    <div class="stack-sm">
+      <div class="label">What does your kid love? Pick tags, then add anything else.</div>
+      <div class="chips" id="tags"></div>
+      <form class="inline" id="tag-form">
+        <label for="tag-input" class="sr-only">New tag</label>
+        <input id="tag-input" class="field" placeholder="Add a tag, e.g. trains">
+        <button class="ghost" type="submit">+ Add tag</button>
+      </form>
+      <label for="kid" class="muted">Anything else (free text)</label>
+      <textarea id="kid" class="field" rows="2" placeholder="e.g. loves hiding things, hates messy crafts"></textarea>
+      <div class="muted">Tunes suggestions toward what your kid actually enjoys.</div>
+    </div>
+
+    <form class="row" id="prop-form">
+      <div class="col grow">
+        <label for="prop" class="label">Add a prop or material</label>
+        <input id="prop" class="field" placeholder="e.g. brass bookends, linen scraps">
+      </div>
+      <div class="col">
+        <label for="shelf-type" class="label">Shelf</label>
+        <select id="shelf-type" class="field">
+          <option>Bookcase, 3 shelves</option>
+          <option>Floating shelf</option>
+          <option>Mantel</option>
+        </select>
+      </div>
+      <button class="ghost" type="submit">Add prop</button>
+      <button class="btn" type="button" id="generate">Generate ideas</button>
+    </form>
+  </section>
+
+  <section class="stack" id="ideas">
+    <div class="section-head">
+      <h2 class="h2">2. Ideas for your shelf</h2>
+      <div class="muted" id="ideas-meta"></div>
+    </div>
+    <div class="rail" id="idea-list"></div>
+  </section>
+
+  <section class="stack" id="calendar">
+    <div class="section-head">
+      <h2 class="h2">3. Your Elf on the Shelf week</h2>
+      <div class="inline">
+        <button class="ghost" id="prev" aria-label="Previous week">‹ Prev</button>
+        <div class="week-label" id="week-label"></div>
+        <button class="ghost" id="next" aria-label="Next week">Next ›</button>
+      </div>
+    </div>
+    <div class="card week-card">
+      <div class="week" id="week"></div>
+    </div>
+    <p class="muted">Finished days can hold a photo and a comment from your kid. Ideas your kid liked rank higher next time.</p>
+  </section>
+</main>
+
+<dialog id="picker">
+  <form method="dialog" class="stack">
+    <h2 class="h2 dark" id="picker-title">Schedule</h2>
+    <div id="picker-body" class="stack-sm"></div>
+    <div class="inline end"><button class="ghost" value="cancel">Close</button></div>
+  </form>
+</dialog>
+
+<script src="ideas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
