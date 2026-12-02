@@ -23,16 +23,17 @@ npm test
 
 You can still open `index.html` straight from disk. You'll get the built-in ideas only, since web ideas come from the server.
 
-## Ideas from YouTube and Reddit
+## Ideas from the web
 
-"Generate ideas" asks the server for Elf on the Shelf posts that mention your props. It searches once per prop (up to 5), keeps only results that mention the elf and at least one of your props, and caches each search for 6 hours. Web ideas show first, with a thumbnail and a link to the source, and the built-in list follows in the same card.
+"Generate ideas" asks the server for Elf on the Shelf videos, pins and blog posts that mention your props. It searches once per prop (up to 5), keeps only results that mention the elf and at least one of your props, and caches each search for 6 hours. Web ideas show first, with a thumbnail and a link to the source, and the built-in list follows in the same card.
 
 Copy `.env.example` to `.env` and paste your keys into it. Git ignores `.env`, so your keys stay on your computer. You can also set the keys as environment variables.
 
 | Variable | What it's for |
 | --- | --- |
 | `YOUTUBE_API_KEY` | A YouTube Data API v3 key from Google Cloud. Set its API restriction to YouTube Data API v3 and its application restriction to None. Without it, YouTube is skipped. Each search uses 100 of the default 10,000 daily quota units. |
-| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | A Reddit "script" app from reddit.com/prefs/apps. Without these, Reddit is off. Reddit limits new apps, so you may need to apply for API access. |
+| `BRAVE_API_KEY` | A Brave Search API key from api-dashboard.search.brave.com. It finds Pinterest pins and blog posts. Brave bills per search and gives a monthly free credit, which covers normal use here: each "Generate ideas" makes up to 10 searches, cached for 6 hours. Without it, Pinterest and blogs are skipped. |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | A Reddit "script" app from reddit.com/prefs/apps. Without these, Reddit is off. Reddit stopped taking new API requests in October 2026, so this is only for existing Reddit apps. |
 | `REDDIT_PUBLIC` | Set to `1` to try Reddit's public search without keys. Reddit often blocks it. |
 
 The page says which source is off or didn't answer.

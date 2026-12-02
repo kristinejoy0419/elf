@@ -192,12 +192,15 @@
   }
 
   function feedNote() {
-    if (feed.status === "loading") return "Looking on YouTube and Reddit…";
+    if (feed.status === "loading") return "Looking on YouTube, Pinterest and blogs…";
     if (feed.status === "offline") return "Web ideas need the app's server (npm start). Showing the built-in list.";
     if (feed.status !== "ok") return "";
     const off = [];
     if (feed.sources.youtube === "no-key") off.push("YouTube is off until a YouTube API key is set");
     if (feed.sources.youtube === "error") off.push("YouTube didn't answer");
+    if (feed.sources.pinterest === "no-key") off.push("Pinterest and blogs are off until a Brave Search key is set");
+    if (feed.sources.pinterest === "error") off.push("Pinterest search didn't answer");
+    if (feed.sources.blogs === "error") off.push("Blog search didn't answer");
     if (feed.sources.reddit === "error") off.push("Reddit didn't answer");
     return off.join(" · ");
   }
@@ -229,14 +232,14 @@
     const web = rankedWeb();
     const n = state.props.length;
     const counts = [];
-    if (web.length) counts.push(web.length + " from YouTube and Reddit");
+    if (web.length) counts.push(web.length + " from the web");
     if (ranked.length) counts.push(ranked.length + " from the built-in list");
     $("#ideas-meta").textContent = [
       (counts.join(" + ") || "No ideas") + " matched to your " + n + " item" + (n === 1 ? "" : "s"),
       feedNote()
     ].filter(Boolean).join(" · ");
     if (!ranked.length && !web.length) {
-      list.replaceChildren(el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube and Reddit…" :
+      list.replaceChildren(el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube, Pinterest and blogs…" :
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
@@ -279,7 +282,7 @@
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
       el("div", { class: "chips" },
         it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
-      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + idea.source) : null,
+      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
       it.done
         ? el("div", { class: "stack-sm" },
             el("label", { class: "muted", for: fileId }, it.photo ? "Replace photo" : "Add a photo"),

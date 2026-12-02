@@ -50,7 +50,8 @@ test("combines YouTube and Reddit, keeps only elf ideas that use your props", as
     { props: ["Mason jars", "Fairy lights", "Washi tape"], tags: ["Glitter"] },
     { fetchImpl, env: { YOUTUBE_API_KEY: "k", REDDIT_PUBLIC: "1" }, now: () => 0 }
   );
-  assert.deepStrictEqual(sources, { youtube: "ok", reddit: "ok" });
+  assert.strictEqual(sources.youtube, "ok");
+  assert.strictEqual(sources.reddit, "ok");
   assert.deepStrictEqual(ideas.map((i) => i.id).sort(), ["rd-r1", "yt-abc"]);
   const yt = ideas.find((i) => i.id === "yt-abc");
   assert.deepStrictEqual(yt.uses, ["Mason jars"]);
@@ -108,4 +109,42 @@ test("results are cached per query", async () => {
   await findIdeas({ props: ["Fairy lights"] }, opts);
   await findIdeas({ props: ["Fairy lights"] }, opts);
   assert.strictEqual(fetchImpl.calls.length, 1);
+});
+
+const brave = (url) => {
+  const q = new URL(url).searchParams.get("q");
+  const results = q.includes("site:pinterest.com") && !q.includes("-site:pinterest.com")
+    ? [{ title: "Elf on the Shelf <strong>mason jar</strong> lantern", url: "https://www.pinterest.com/pin/123/",
+         description: "Easy elf idea", thumbnail: { src: "https://imgs.search.brave.com/a.jpg" } }]
+    : [{ title: "25 Elf on the Shelf ideas with fairy lights", url: "https://craftymom.example.com/elf-ideas",
+         description: "Our elf &amp; some <strong>fairy lights</strong>", profile: { name: "Crafty Mom" } },
+       { title: "Elf mason jar on Etsy", url: "https://www.etsy.com/listing/1", description: "elf mason jar" }];
+  return { web: { results } };
+};
+
+test("Brave Search adds Pinterest pins and blog posts", async () => {
+  clearCache();
+  const fetchImpl = fakeFetch([["https://api.search.brave.com/res/v1/web/search", brave]]);
+  const { ideas, sources } = await findIdeas(
+    { props: ["Mason jars", "Fairy lights"] },
+    { fetchImpl, env: { BRAVE_API_KEY: "b" }, now: () => 0 }
+  );
+  assert.strictEqual(sources.pinterest, "ok");
+  assert.strictEqual(sources.blogs, "ok");
+  assert.strictEqual(fetchImpl.calls[0].init.headers["X-Subscription-Token"], "b");
+  const pin = ideas.find((i) => i.source === "Pinterest");
+  assert.strictEqual(pin.title, "Elf on the Shelf mason jar lantern");
+  assert.strictEqual(pin.url, "https://www.pinterest.com/pin/123/");
+  const blog = ideas.find((i) => i.source === "Blog");
+  assert.strictEqual(blog.author, "Crafty Mom");
+  assert.deepStrictEqual(blog.uses, ["Fairy lights"]);
+  assert.ok(!ideas.some((i) => i.url.includes("etsy.com")), "shops are not blogs");
+});
+
+test("Pinterest and blogs are off without a Brave key", async () => {
+  clearCache();
+  const fetchImpl = fakeFetch([]);
+  const { sources } = await findIdeas({ props: ["Mason jars"] }, { fetchImpl, env: {}, now: () => 0 });
+  assert.strictEqual(sources.pinterest, "no-key");
+  assert.strictEqual(fetchImpl.calls.length, 0);
 });

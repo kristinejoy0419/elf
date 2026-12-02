@@ -1,6 +1,7 @@
 // Finds Elf on the Shelf ideas on YouTube and Reddit that use the props you have.
 //
 // YouTube needs YOUTUBE_API_KEY (YouTube Data API v3).
+// Pinterest pins and blog posts come from Brave Search and need BRAVE_API_KEY.
 // Reddit uses REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (an app-only "script" app).
 // Without them it is off, unless REDDIT_PUBLIC=1 asks for its public search, which Reddit often blocks.
 
@@ -113,6 +114,45 @@ async function searchReddit(query, ctx) {
   }, ctx.now);
 }
 
+// ---------- Brave Search: Pinterest and blogs ----------
+function stripTags(s) {
+  return decodeEntities(String(s || "").replace(/<[^>]*>/g, ""));
+}
+function hostOf(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+}
+const NOT_BLOGS = ["pinterest.", "youtube.com", "youtu.be", "reddit.com", "facebook.com", "instagram.com", "tiktok.com", "amazon.", "etsy.com", "walmart.com", "target.com"];
+
+async function searchBrave(query, kind, ctx) {
+  const q = kind === "pinterest"
+    ? query + " site:pinterest.com"
+    : query + " ideas -site:pinterest.com -site:youtube.com -site:reddit.com";
+  const url = "https://api.search.brave.com/res/v1/web/search?" + new URLSearchParams({
+    q, count: String(PER_QUERY), safesearch: "strict", country: "us"
+  });
+  return cached("br:" + q, async () => {
+    const data = await getJSON(ctx.fetchImpl, url, {
+      headers: { Accept: "application/json", "X-Subscription-Token": ctx.env.BRAVE_API_KEY }
+    });
+    return ((data.web || {}).results || []).map((r) => {
+      const link = httpsOnly(r.url);
+      const host = hostOf(r.url);
+      if (!link) return null;
+      const isPin = /(^|\.)pinterest\./.test(host);
+      if (kind === "pinterest" ? !isPin : NOT_BLOGS.some((h) => host.includes(h))) return null;
+      return {
+        id: (isPin ? "pin-" : "blog-") + link,
+        source: isPin ? "Pinterest" : "Blog",
+        title: stripTags(r.title),
+        text: stripTags(r.title + " " + (r.description || "") + " " + (r.extra_snippets || []).join(" ")),
+        url: link,
+        thumbnail: httpsOnly((r.thumbnail || {}).src),
+        author: isPin ? "Pinterest" : (r.profile && r.profile.name) || host
+      };
+    }).filter(Boolean);
+  }, ctx.now);
+}
+
 // ---------- combine ----------
 async function findIdeas({ props = [], tags = [] }, opts = {}) {
   const ctx = {
@@ -130,6 +170,17 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
       .catch((e) => { sources.youtube = "error"; console.warn("YouTube:", e.message); return []; }));
   } else {
     sources.youtube = "no-key";
+  }
+  if (ctx.env.BRAVE_API_KEY) {
+    sources.pinterest = "ok";
+    sources.blogs = "ok";
+    jobs.push(Promise.all(queries.map((q) => searchBrave(q, "pinterest", ctx)))
+      .catch((e) => { sources.pinterest = "error"; console.warn("Pinterest search:", e.message); return []; }));
+    jobs.push(Promise.all(queries.map((q) => searchBrave(q, "blogs", ctx)))
+      .catch((e) => { sources.blogs = "error"; console.warn("Blog search:", e.message); return []; }));
+  } else {
+    sources.pinterest = "no-key";
+    sources.blogs = "no-key";
   }
   // Reddit runs with app credentials, or with its public search when REDDIT_PUBLIC=1.
   if ((ctx.env.REDDIT_CLIENT_ID && ctx.env.REDDIT_CLIENT_SECRET) || ctx.env.REDDIT_PUBLIC === "1") {
