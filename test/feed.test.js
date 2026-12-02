@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { findIdeas, clearCache, propKeys } = require("../server/feed");
+const { findIdeas, clearCache, propKeys, metaImage } = require("../server/feed");
 
 function fakeFetch(routes) {
   const calls = [];
@@ -9,7 +9,8 @@ function fakeFetch(routes) {
     for (const [prefix, body] of routes) {
       if (url.startsWith(prefix)) {
         if (body instanceof Error) return { ok: false, status: 503, json: async () => ({}) };
-        return { ok: true, status: 200, json: async () => (typeof body === "function" ? body(url) : body) };
+        const value = typeof body === "function" ? body(url) : body;
+        return { ok: true, status: 200, json: async () => value, text: async () => String(value) };
       }
     }
     throw new Error("unexpected fetch " + url);
@@ -147,4 +148,22 @@ test("Pinterest and blogs are off without a Brave key", async () => {
   const { sources } = await findIdeas({ props: ["Mason jars"] }, { fetchImpl, env: {}, now: () => 0 });
   assert.strictEqual(sources.pinterest, "no-key");
   assert.strictEqual(fetchImpl.calls.length, 0);
+});
+
+test("reads a page's preview image", () => {
+  assert.strictEqual(metaImage('<meta property="og:image" content="https://i.pinimg.com/a.jpg">', "https://x.com/"), "https://i.pinimg.com/a.jpg");
+  assert.strictEqual(metaImage("<meta content='/img/b.png' name='twitter:image'>", "https://blog.example.com/p"), "https://blog.example.com/img/b.png");
+  assert.strictEqual(metaImage('<meta property="og:image" content="http://insecure.com/a.jpg">', "https://x.com/"), null);
+  assert.strictEqual(metaImage("<p>nothing</p>", "https://x.com/"), null);
+});
+
+test("ideas without a thumbnail get the page's preview image", async () => {
+  clearCache();
+  const fetchImpl = fakeFetch([
+    ["https://api.search.brave.com/res/v1/web/search", brave],
+    ["https://craftymom.example.com/elf-ideas", '<html><head><meta property="og:image" content="https://craftymom.example.com/elf.jpg"></head></html>'],
+    ["https://www.pinterest.com/pin/123/", "<html></html>"]
+  ]);
+  const { ideas } = await findIdeas({ props: ["Fairy lights"] }, { fetchImpl, env: { BRAVE_API_KEY: "b" }, now: () => 0 });
+  assert.strictEqual(ideas.find((i) => i.source === "Blog").thumbnail, "https://craftymom.example.com/elf.jpg");
 });

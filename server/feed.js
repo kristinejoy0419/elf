@@ -153,6 +153,38 @@ async function searchBrave(query, kind, ctx) {
   }, ctx.now);
 }
 
+// ---------- preview images ----------
+// Many results come back without a thumbnail, so read the page's own preview
+// image (og:image or twitter:image), the one shown when a link is shared.
+const imageCache = new Map(); // page url -> image url or null
+function metaImage(html, base) {
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  for (const want of ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]) {
+    for (const tag of tags) {
+      const key = (tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (!key || key.toLowerCase() !== want) continue;
+      const content = (tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (!content) continue;
+      try { return httpsOnly(new URL(decodeEntities(content), base).href); } catch (e) { /* try next */ }
+    }
+  }
+  return null;
+}
+async function previewImage(pageUrl, ctx) {
+  if (imageCache.has(pageUrl)) return imageCache.get(pageUrl);
+  let img = null;
+  try {
+    const res = await ctx.fetchImpl(pageUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; " + UA + ")", Accept: "text/html" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(5000)
+    });
+    if (res.ok) img = metaImage((await res.text()).slice(0, 500000), pageUrl);
+  } catch (e) { /* no picture, that's fine */ }
+  imageCache.set(pageUrl, img);
+  return img;
+}
+
 // ---------- combine ----------
 async function findIdeas({ props = [], tags = [] }, opts = {}) {
   const ctx = {
@@ -207,12 +239,15 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
     }
   }
   ideas.sort((a, b) => (b.uses.length * 2 + b.tags.length * 3) - (a.uses.length * 2 + a.tags.length * 3));
-  return { ideas: ideas.slice(0, 24), sources };
+  const top = ideas.slice(0, 24);
+  await Promise.all(top.filter((i) => !i.thumbnail).map(async (i) => { i.thumbnail = await previewImage(i.url, ctx); }));
+  return { ideas: top, sources };
 }
 
 function clearCache() {
   cache.clear();
+  imageCache.clear();
   redditToken = null;
 }
 
-module.exports = { findIdeas, clearCache, propKeys };
+module.exports = { findIdeas, clearCache, propKeys, metaImage };
