@@ -55,8 +55,21 @@ const schema = {
   }
 };
 
+// The key is usually GEMINI_API_KEY, but accept the other names people (and Google's docs) use,
+// in any letter case, and strip stray quotes or spaces.
+function geminiKey(env = process.env) {
+  const names = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GOOGLE_GENAI_API_KEY", "GEMINI_APIKEY"];
+  for (const want of names) {
+    const found = Object.keys(env).find((k) => k.trim().toUpperCase() === want);
+    const v = found && String(env[found]).trim().replace(/^["']|["']$/g, "").trim();
+    if (v) return v;
+  }
+  return "";
+}
+
 async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  if (!env.GEMINI_API_KEY) {
+  const key = geminiKey(env);
+  if (!key) {
     const e = new Error("GEMINI_API_KEY is not set");
     e.code = "no-key";
     throw e;
@@ -64,7 +77,7 @@ async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis
   const model = env.GEMINI_MODEL || MODEL_DEFAULT;
   const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: buildPrompt(profile) }] }],
       generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.9 }
@@ -93,4 +106,4 @@ async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis
   })).filter((it) => it.title && it.steps.length);
 }
 
-module.exports = { suggestIdeas, buildPrompt };
+module.exports = { suggestIdeas, buildPrompt, geminiKey };

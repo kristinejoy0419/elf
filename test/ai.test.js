@@ -36,3 +36,12 @@ test("reports a missing key and a busy free tier", async () => {
   const busy = async () => ({ ok: false, status: 429, json: async () => ({}) });
   await assert.rejects(suggestIdeas(profile, { env: { GEMINI_API_KEY: "g" }, fetchImpl: busy }), (e) => e.code === "busy");
 });
+
+test("finds the Gemini key under common names", () => {
+  const { geminiKey } = require("../server/ai");
+  assert.strictEqual(geminiKey({ GEMINI_API_KEY: "a" }), "a");
+  assert.strictEqual(geminiKey({ GOOGLE_API_KEY: "b" }), "b");
+  assert.strictEqual(geminiKey({ gemini_api_key: ' "c" ' }), "c");
+  assert.strictEqual(geminiKey({ GEMINI_API_KEY: "", GEMINI_KEY: "d" }), "d");
+  assert.strictEqual(geminiKey({}), "");
+});

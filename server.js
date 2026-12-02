@@ -26,7 +26,7 @@ try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("
 
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
-const { suggestIdeas } = require("./server/ai");
+const { suggestIdeas, geminiKey } = require("./server/ai");
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -104,7 +104,7 @@ async function api(req, res, url) {
   if (route === "GET /api/config") {
     return json(res, 200, {
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
-      ai: Boolean(process.env.GEMINI_API_KEY),
+      ai: Boolean(geminiKey()),
       // Which features are switched on, so a quick look at /api/config shows what's missing. No key values.
       storage: accounts.storageName(),
       stayingSignedIn: Boolean(process.env.SESSION_SECRET),
@@ -188,7 +188,7 @@ if (require.main === module) {
     if (loginOn() && !process.env.SESSION_SECRET) console.log("SESSION_SECRET is not set, so restarting the app signs everyone out.");
     if (loginOn()) console.log(accounts.storageName() === "supabase" ? "Planners are saved in Supabase." : "Planners are saved in the data folder on this computer.");
     console.log(loginOn() ? "Sign in with Google is on." : "GOOGLE_CLIENT_ID is not set, so there's no login and data stays in the browser.");
-    if (!process.env.GEMINI_API_KEY) console.log("GEMINI_API_KEY is not set, so AI suggestions are off.");
+    if (!geminiKey()) console.log("GEMINI_API_KEY is not set, so AI suggestions are off.");
     if (!process.env.BRAVE_API_KEY) console.log("BRAVE_API_KEY is not set, so Pinterest and blog ideas are off.");
     if (!process.env.YOUTUBE_API_KEY) console.log("YOUTUBE_API_KEY is not set, so YouTube ideas are off.");
     if (!process.env.REDDIT_CLIENT_ID && process.env.REDDIT_PUBLIC !== "1") console.log("Reddit is off. Add Reddit app keys, or set REDDIT_PUBLIC=1 to try its public search.");
