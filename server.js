@@ -101,7 +101,15 @@ async function api(req, res, url) {
   const route = req.method + " " + url.pathname;
 
   if (route === "GET /api/config") {
-    return json(res, 200, { googleClientId: process.env.GOOGLE_CLIENT_ID || null, ai: Boolean(process.env.GEMINI_API_KEY) });
+    return json(res, 200, {
+      googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+      ai: Boolean(process.env.GEMINI_API_KEY),
+      // Which features are switched on, so a quick look at /api/config shows what's missing. No key values.
+      storage: accounts.storageName(),
+      stayingSignedIn: Boolean(process.env.SESSION_SECRET),
+      youtube: Boolean(process.env.YOUTUBE_API_KEY),
+      pinterestAndBlogs: Boolean(process.env.BRAVE_API_KEY)
+    });
   }
   if (route === "GET /api/me") return json(res, 200, { user: user && { name: user.name, email: user.email, picture: user.picture } });
   if (route === "POST /api/login") {
