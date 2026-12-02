@@ -1,0 +1,11 @@
+{
+  "name": "elf-on-the-shelf",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Plan Elf on the Shelf setups from props you already have.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
