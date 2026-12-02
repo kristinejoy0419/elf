@@ -369,7 +369,25 @@
 
   function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); }
 
+  // Highlight the nav link for the section you're looking at.
+  function trackNav() {
+    const links = [...document.querySelectorAll(".nav a")];
+    const mark = (id) => links.forEach((l) => l.setAttribute("aria-current", l.hash === "#" + id ? "true" : "false"));
+    mark("shelf");
+    if (!("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver((entries) => {
+      const seen = entries.filter((e) => e.isIntersecting).sort((x, y) => y.intersectionRatio - x.intersectionRatio)[0];
+      if (seen) mark(seen.target.id);
+    }, { rootMargin: "-30% 0px -60% 0px" });
+    for (const l of links) { const s = document.querySelector(l.hash); if (s) io.observe(s); }
+    // The last section can't scroll up into the band, so mark it when you reach the bottom.
+    window.addEventListener("scroll", () => {
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) mark(links[links.length - 1].hash.slice(1));
+    }, { passive: true });
+  }
+
   renderLights();
+  trackNav();
   bind();
   renderAll();
   if (state.generated) loadFeed();

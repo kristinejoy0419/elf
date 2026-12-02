@@ -7,7 +7,8 @@
   --mint: #d5e3d9;
 }
 * { box-sizing: border-box; }
-html { min-height: 100%; background: #0f2b21; }
+html { min-height: 100%; background: #0f2b21; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0; min-height: 100vh; color: #f3efe6;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -19,7 +20,11 @@ a { color: #f6d88a; } a:hover { color: #ffe9b0; }
 .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
 .title { font-size: 34px; }
 .lede { font-size: 15px; margin: 4px 0 0; }
-.nav { display: flex; gap: 18px; font-size: 15px; }
+.nav { display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(246, 216, 138, .25); }
+.nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: #f3efe6; font-size: 14px; font-weight: 600; letter-spacing: .02em; text-decoration: none; transition: background-color .15s, color .15s; }
+.nav a:hover { background: rgba(246, 216, 138, .16); color: #ffe9b0; }
+.nav a:focus-visible { outline: 2px solid #f6d88a; outline-offset: 2px; }
+.nav a[aria-current="true"] { background: var(--gold); color: #1d1a10; }
 .h2 { font-family: "Playfair Display", Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 600; margin: 0; color: #fbf6ea; }
 p { margin: 4px 0 0; }
 .muted { color: var(--mint); font-size: 13px; }
