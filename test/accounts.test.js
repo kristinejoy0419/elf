@@ -91,7 +91,7 @@ test("sessions are signed, survive a restart, and reject tampering", () => {
 });
 
 test("planners save to and load from Supabase when it's set up", async () => {
-  const env = { SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SERVICE_KEY: "svc" };
+  const env = { SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SECRET_KEY: "svc" };
   const calls = [];
   let row = null;
   const fetchImpl = async (url, init = {}) => {
