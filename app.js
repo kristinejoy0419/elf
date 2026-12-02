@@ -172,7 +172,7 @@
       return;
     }
     list.replaceChildren(...ranked.map(({ idea, have }) =>
-      el("article", { class: "card idea" },
+      el("article", { class: "idea" },
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
           el("span", { class: "tag" }, "Uses: " + have.join(", ")),

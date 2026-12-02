@@ -2,7 +2,7 @@
 
 Turn what's already in your house into Elf on the Shelf setups, then plan your week.
 
-Built from the "Alpha on the Shelf" page mock. It's a static site with no build step and no backend.
+Built from the "Elf on the Shelf" page mock. It's a static site with no build step and no backend.
 
 ## What it does
 
