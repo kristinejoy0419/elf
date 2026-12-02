@@ -32,7 +32,8 @@ Copy `.env.example` to `.env` and paste your keys into it. Git ignores `.env`, s
 | Variable | What it's for |
 | --- | --- |
 | `YOUTUBE_API_KEY` | A YouTube Data API v3 key from Google Cloud. Set its API restriction to YouTube Data API v3 and its application restriction to None. Without it, YouTube is skipped. Each search uses 100 of the default 10,000 daily quota units. |
-| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | A Reddit "script" app from reddit.com/prefs/apps. Without these, the server tries Reddit's public search, which Reddit often blocks from servers. |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | A Reddit "script" app from reddit.com/prefs/apps. Without these, Reddit is off. Reddit limits new apps, so you may need to apply for API access. |
+| `REDDIT_PUBLIC` | Set to `1` to try Reddit's public search without keys. Reddit often blocks it. |
 
 The page says which source is off or didn't answer.
 

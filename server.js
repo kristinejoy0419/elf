@@ -58,7 +58,7 @@ if (require.main === module) {
   server.listen(PORT, () => {
     console.log("Elf on the Shelf planner at http://localhost:" + PORT);
     if (!process.env.YOUTUBE_API_KEY) console.log("YOUTUBE_API_KEY is not set, so YouTube ideas are off.");
-    if (!process.env.REDDIT_CLIENT_ID) console.log("REDDIT_CLIENT_ID is not set, so Reddit uses its public search, which may be blocked.");
+    if (!process.env.REDDIT_CLIENT_ID && process.env.REDDIT_PUBLIC !== "1") console.log("Reddit is off. Add Reddit app keys, or set REDDIT_PUBLIC=1 to try its public search.");
   });
 }
 

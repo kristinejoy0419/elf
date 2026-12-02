@@ -48,7 +48,7 @@ test("combines YouTube and Reddit, keeps only elf ideas that use your props", as
   ]);
   const { ideas, sources } = await findIdeas(
     { props: ["Mason jars", "Fairy lights", "Washi tape"], tags: ["Glitter"] },
-    { fetchImpl, env: { YOUTUBE_API_KEY: "k" }, now: () => 0 }
+    { fetchImpl, env: { YOUTUBE_API_KEY: "k", REDDIT_PUBLIC: "1" }, now: () => 0 }
   );
   assert.deepStrictEqual(sources, { youtube: "ok", reddit: "ok" });
   assert.deepStrictEqual(ideas.map((i) => i.id).sort(), ["rd-r1", "yt-abc"]);
@@ -63,10 +63,18 @@ test("combines YouTube and Reddit, keeps only elf ideas that use your props", as
   assert.strictEqual(rd.text, undefined);
 });
 
+test("Reddit is off without credentials or REDDIT_PUBLIC", async () => {
+  clearCache();
+  const fetchImpl = fakeFetch([["https://www.googleapis.com/youtube/v3/search", youtube]]);
+  const { sources } = await findIdeas({ props: ["Mason jars"] }, { fetchImpl, env: { YOUTUBE_API_KEY: "k" }, now: () => 0 });
+  assert.strictEqual(sources.reddit, "off");
+  assert.ok(fetchImpl.calls.every((c) => c.url.startsWith("https://www.googleapis.com/")));
+});
+
 test("without a YouTube key only Reddit is asked", async () => {
   clearCache();
   const fetchImpl = fakeFetch([["https://www.reddit.com/search.json", reddit]]);
-  const { sources } = await findIdeas({ props: ["Fairy lights"] }, { fetchImpl, env: {}, now: () => 0 });
+  const { sources } = await findIdeas({ props: ["Fairy lights"] }, { fetchImpl, env: { REDDIT_PUBLIC: "1" }, now: () => 0 });
   assert.strictEqual(sources.youtube, "no-key");
   assert.ok(fetchImpl.calls.every((c) => c.url.startsWith("https://www.reddit.com/")));
 });
@@ -77,7 +85,7 @@ test("a failing source is reported and the other still answers", async () => {
     ["https://www.googleapis.com/youtube/v3/search", youtube],
     ["https://www.reddit.com/search.json", new Error("down")]
   ]);
-  const { ideas, sources } = await findIdeas({ props: ["Mason jars"] }, { fetchImpl, env: { YOUTUBE_API_KEY: "k" }, now: () => 0 });
+  const { ideas, sources } = await findIdeas({ props: ["Mason jars"] }, { fetchImpl, env: { YOUTUBE_API_KEY: "k", REDDIT_PUBLIC: "1" }, now: () => 0 });
   assert.strictEqual(sources.reddit, "error");
   assert.deepStrictEqual(ideas.map((i) => i.id), ["yt-abc"]);
 });
@@ -96,7 +104,7 @@ test("uses Reddit app credentials when set", async () => {
 test("results are cached per query", async () => {
   clearCache();
   const fetchImpl = fakeFetch([["https://www.reddit.com/search.json", reddit]]);
-  const opts = { fetchImpl, env: {}, now: () => 0 };
+  const opts = { fetchImpl, env: { REDDIT_PUBLIC: "1" }, now: () => 0 };
   await findIdeas({ props: ["Fairy lights"] }, opts);
   await findIdeas({ props: ["Fairy lights"] }, opts);
   assert.strictEqual(fetchImpl.calls.length, 1);

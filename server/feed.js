@@ -1,8 +1,8 @@
 // Finds Elf on the Shelf ideas on YouTube and Reddit that use the props you have.
 //
 // YouTube needs YOUTUBE_API_KEY (YouTube Data API v3).
-// Reddit uses REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (an app-only "script" app)
-// when set, and otherwise tries Reddit's public JSON search, which Reddit may block.
+// Reddit uses REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (an app-only "script" app).
+// Without them it is off, unless REDDIT_PUBLIC=1 asks for its public search, which Reddit often blocks.
 
 const UA = "elf-on-the-shelf-planner/0.1";
 const MAX_PROPS = 5;
@@ -131,9 +131,14 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
   } else {
     sources.youtube = "no-key";
   }
-  sources.reddit = "ok";
-  jobs.push(Promise.all(queries.map((q) => searchReddit(q, ctx)))
-    .catch((e) => { sources.reddit = "error"; console.warn("Reddit:", e.message); return []; }));
+  // Reddit runs with app credentials, or with its public search when REDDIT_PUBLIC=1.
+  if ((ctx.env.REDDIT_CLIENT_ID && ctx.env.REDDIT_CLIENT_SECRET) || ctx.env.REDDIT_PUBLIC === "1") {
+    sources.reddit = "ok";
+    jobs.push(Promise.all(queries.map((q) => searchReddit(q, ctx)))
+      .catch((e) => { sources.reddit = "error"; console.warn("Reddit:", e.message); return []; }));
+  } else {
+    sources.reddit = "off";
+  }
 
   const seen = new Set();
   const ideas = [];
