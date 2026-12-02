@@ -78,6 +78,8 @@ div.shot { background: repeating-linear-gradient(45deg,#F3EDE0,#F3EDE0 10px,#E9E
 .sched { background: #F7F0E1; border: 1px solid #E0D2B6; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .sched img { width: 100%; border-radius: 8px; object-fit: cover; max-height: 120px; }
 .sched .quote { font-style: italic; }
+.upload { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
+.photo-btn input:focus-visible + .upload { outline: 2px solid #8a3d12; outline-offset: 2px; }
 .sched .field { padding: 6px 8px; font-size: 13px; }
 .linkish { background: none; border: 0; padding: 0; color: #8a3d12; font-size: 12px; cursor: pointer; text-decoration: underline; align-self: flex-start; }
 .sched a.linkish { color: #8a3d12; }

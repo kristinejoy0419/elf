@@ -283,11 +283,12 @@
       el("div", { class: "chips" },
         it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
       idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
+      el("div", { class: "photo-btn" },
+        el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
+          onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => update({ photo, done: true })) }),
+        el("label", { class: "btn sm upload", for: fileId }, cameraIcon(), it.photo ? "Change photo" : "Upload photo")),
       it.done
         ? el("div", { class: "stack-sm" },
-            el("label", { class: "muted", for: fileId }, it.photo ? "Replace photo" : "Add a photo"),
-            el("input", { id: fileId, type: "file", accept: "image/*",
-              onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => update({ photo })) }),
             el("label", { class: "muted", for: "c-" + fileId }, "What did your kid say?"),
             el("input", { id: "c-" + fileId, class: "field", value: it.comment || "",
               onchange: (e) => update({ comment: e.target.value.trim() }) }))
@@ -295,6 +296,19 @@
       el("button", { class: "linkish", type: "button",
         onclick: () => { state.schedule[key].splice(idx, 1); if (!state.schedule[key].length) delete state.schedule[key]; save(); renderWeek(); } },
         "Remove"));
+  }
+
+  function cameraIcon() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor",
+      "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+    for (const d of ["M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"]) {
+      const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); svg.append(p);
+    }
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", "12"); c.setAttribute("cy", "13.5"); c.setAttribute("r", "3.5"); svg.append(c);
+    return svg;
   }
 
   // Resize photos so they fit comfortably in browser storage.
