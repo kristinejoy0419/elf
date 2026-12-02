@@ -1,0 +1,37 @@
+// Built-in idea library. Each idea lists the props it needs (matched loosely
+// against the user's props), the interests it suits, and rough setup time.
+// Later this can be replaced or extended with ideas pulled from the web.
+window.ELF_IDEAS = [
+  { id: "jar-lantern", title: "Jar-lantern ledge", needs: ["mason jar", "fairy light"], tags: ["glitter"], minutes: 10,
+    steps: ["Coil fairy lights inside two jars", "Sit the elf between them like a night watchman"] },
+  { id: "washi-spines", title: "Washi-stripe spines", needs: ["washi tape", "magazine"], tags: ["glitter"], minutes: 20,
+    steps: ["Roll magazines into 'books'", "Wrap each with a washi stripe", "Elf 'reads' one, glasses optional"] },
+  { id: "tube-bookends", title: "Tube-wrapped bookends", needs: ["cardboard tube"], tags: [], minutes: 15,
+    steps: ["Wrap tubes in scrap fabric or paper", "Stand them as bookends with the elf hugging one"] },
+  { id: "eucalyptus-forest", title: "Eucalyptus forest hideout", needs: ["eucalyptus"], tags: ["hiding", "bunnies"], minutes: 10,
+    steps: ["Stand sprigs in a jar or tube as 'trees'", "Hide the elf so only its hat peeks out"] },
+  { id: "dino-dig", title: "Dino dig site", needs: ["dinosaur"], tags: ["dinosaurs"], minutes: 15,
+    steps: ["Line the shelf with a cloth 'sand' layer", "Half-bury toy dinos", "Elf holds a paintbrush like an archaeologist"] },
+  { id: "dino-zipline", title: "Dino zipline", needs: ["string", "dinosaur"], tags: ["dinosaurs"], minutes: 10,
+    steps: ["Tie string between two shelves", "Hang the elf with a dino passenger mid-ride"] },
+  { id: "elf-bakery", title: "Tiny elf bakery", needs: ["cookie cutter"], tags: ["baking"], minutes: 15,
+    steps: ["Dust the shelf with a little flour", "Elf stands with a cookie cutter and a 'rolling pin' (marker)"] },
+  { id: "flour-angels", title: "Flour snow angel", needs: ["flour"], tags: ["baking", "messy"], minutes: 5,
+    steps: ["Sprinkle flour on a tray", "Press the elf in to make a snow angel, leave it lying there"] },
+  { id: "superhero-cape", title: "Super-elf to the rescue", needs: ["fabric"], tags: ["superheroes"], minutes: 10,
+    steps: ["Cut a small cape from a scrap", "Pose the elf mid-flight on a string or leaning off the edge"] },
+  { id: "glitter-snowglobe", title: "Mason jar snow globe", needs: ["mason jar", "glitter"], tags: ["glitter"], minutes: 15,
+    steps: ["Sprinkle glitter in an upturned jar", "Sit the elf inside, jar lid as the base"] },
+  { id: "bunny-sleepover", title: "Stuffed-animal sleepover", needs: ["stuffed animal"], tags: ["bunnies"], minutes: 5,
+    steps: ["Line up plush toys under a washcloth blanket", "Elf in the middle reading them a story"] },
+  { id: "magazine-collage", title: "Elf's wanted poster", needs: ["magazine", "tape"], tags: ["hiding"], minutes: 20,
+    steps: ["Cut letters from magazines to spell 'HAVE YOU SEEN ME?'", "Tape the poster up, elf hides nearby"] },
+  { id: "fairy-light-runway", title: "Fairy-light runway", needs: ["fairy light"], tags: ["glitter", "superheroes"], minutes: 10,
+    steps: ["Lay lights along the shelf edge as a runway", "Elf poses at the end like a pilot or model"] },
+  { id: "tube-telescope", title: "Stargazing telescope", needs: ["cardboard tube"], tags: [], minutes: 10,
+    steps: ["Tape two tubes together as a telescope", "Elf peers out the window or up at the ceiling"] },
+  { id: "book-fort", title: "Book fort", needs: ["book"], tags: ["hiding"], minutes: 10,
+    steps: ["Stack books into walls and a roof", "Elf peeks out with a 'no grown-ups' sign"] },
+  { id: "marshmallow-bath", title: "Marshmallow bubble bath", needs: ["bowl", "marshmallow"], tags: ["baking"], minutes: 5,
+    steps: ["Fill a bowl with mini marshmallows", "Elf relaxes in it with a toothbrush 'back scrubber'"] }
+];
