@@ -17,7 +17,8 @@
     schedule: {}, // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
     saved: {}, // web ideas that were scheduled, by id, so the calendar can show them later
     custom: [], // setups you came up with yourself (+ Add idea › Your own idea)
-    ai: [] // the latest AI suggestions, kept so you can schedule them later
+    ai: [], // the latest AI suggestions, kept so you can schedule them later
+    difficulty: "any" // any | easy | medium | hard
   };
 
   // Where your data lives: this browser, or your account on the app's server once you sign in.
@@ -104,6 +105,24 @@
     });
   }
 
+  // ---------- difficulty ----------
+  // Rated by setup time. Ideas without a time (web finds, your own) fit every level.
+  const LEVELS = { easy: [0, 10], medium: [11, 15], hard: [16, 999] };
+  function levelOf(idea) {
+    if (!idea.minutes) return null;
+    for (const [k, [lo, hi]] of Object.entries(LEVELS)) if (idea.minutes >= lo && idea.minutes <= hi) return k;
+    return null;
+  }
+  function fitsLevel(idea) {
+    return state.difficulty === "any" || !levelOf(idea) || levelOf(idea) === state.difficulty;
+  }
+  function renderLevels() {
+    const names = { any: "Any", easy: "Easy · up to 10 min", medium: "Medium · 10 to 15 min", hard: "Hard · 15+ min" };
+    $("#levels").replaceChildren(...Object.entries(names).map(([k, label]) =>
+      el("button", { class: "chip", type: "button", "aria-pressed": state.difficulty === k ? "true" : "false",
+        onclick: () => { state.difficulty = k; save(); renderLevels(); renderIdeas(); } }, label)));
+  }
+
   // ---------- scoring ----------
   function interestWords() {
     const words = state.picked.map((t) => t.toLowerCase());
@@ -144,7 +163,7 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
+      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)) && fitsLevel(r.idea))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -208,6 +227,45 @@
     renderIdeas();
   }
 
+  // ---------- Fill my calendar ----------
+  // Puts one idea on each empty day from today to Christmas Eve (or the next 7 days outside December),
+  // best matches first, without repeating anything already on the calendar.
+  let lastFill = null;
+  function fillCalendar() {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const end = today.getMonth() === 11 && today.getDate() <= 24
+      ? new Date(today.getFullYear(), 11, 24)
+      : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
+    const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
+    const pool = rankedAI().concat(rankedIdeas(), rankedWeb().filter((r) => fitsLevel(r.idea)))
+      .map((r) => r.idea).filter((i) => !used.has(i.id));
+    const filled = [];
+    for (let d = new Date(today); d <= end && pool.length; d.setDate(d.getDate() + 1)) {
+      const key = iso(d);
+      if ((state.schedule[key] || []).length) continue;
+      const idea = pool.shift();
+      if (idea.url) state.saved[idea.id] = idea;
+      state.schedule[key] = [{ id: idea.id, done: false, comment: "", photo: null }];
+      filled.push(key);
+    }
+    lastFill = filled;
+    let emptyLeft = 0;
+    for (let d = new Date(today); d <= end; d.setDate(d.getDate() + 1)) if (!(state.schedule[iso(d)] || []).length) emptyLeft++;
+    save(); renderWeek(); renderIdeas();
+    const msg = filled.length
+      ? "Filled " + filled.length + " day" + (filled.length === 1 ? "" : "s") + " up to " + end.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "." +
+        (emptyLeft ? " Ran out of ideas with " + emptyLeft + " day" + (emptyLeft === 1 ? "" : "s") + " still open. Suggest with AI for more, then fill again." : "")
+      : "Every day is already planned, or there are no more ideas that fit. Try another difficulty or Suggest with AI.";
+    $("#fill-note").replaceChildren(msg, filled.length ? el("button", { class: "linkish light", type: "button", onclick: undoFill }, "Undo") : "");
+    if (filled.length) $("#calendar").scrollIntoView({ behavior: "smooth" });
+  }
+  function undoFill() {
+    for (const key of lastFill || []) delete state.schedule[key];
+    lastFill = null;
+    $("#fill-note").textContent = "Undone.";
+    save(); renderWeek(); renderIdeas();
+  }
+
   // ---------- AI suggestions (Gemini, through the app's server) ----------
   let aiStatus = "idle"; // idle | loading | error | no-key | busy | offline
   function profileForAI() {
@@ -219,7 +277,7 @@
       }
     }
     return {
-      props: state.props, shelf: state.shelf, interests: state.picked, note: state.note, history,
+      props: state.props, shelf: state.shelf, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
       custom: state.custom.map((c) => ({ title: c.title, needs: c.needs }))
     };
   }
@@ -255,7 +313,7 @@
   function rankedAI() {
     const avoid = dislikes();
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t))).map((idea) => ({ idea }));
+    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t)) && fitsLevel(i)).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
     return el("article", { class: "idea ai" },
@@ -506,7 +564,8 @@
     $("#shelf-type").value = state.shelf;
     $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
     $("#ask-ai").addEventListener("click", askAI);
-    $("#generate").addEventListener("click", () => { state.generated = true; save(); loadFeed(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
+    $("#fill").addEventListener("click", fillCalendar);
+    $("#generate").addEventListener("click", () => { state.generated = true; $("#fill").hidden = false; save(); loadFeed(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
     $("#open-recap").addEventListener("click", openRecap);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
@@ -520,7 +579,7 @@
     $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
 
-  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); }
+  function renderAll() { renderProps(); renderTags(); renderLevels(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {

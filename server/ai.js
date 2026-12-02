@@ -20,6 +20,7 @@ function buildPrompt(profile) {
     "",
     "Props and materials they have: " + (profile.props || []).map((p) => clip(p, 60)).join(", "),
     "Shelf: " + clip(profile.shelf, 60),
+    "Difficulty wanted: " + ({ easy: "easy, 10 minutes or less", medium: "medium, 10 to 15 minutes", hard: "more involved, 15 to 30 minutes" }[profile.difficulty] || "any") ,
     "Their kid loves: " + ((profile.interests || []).map((t) => clip(t, 40)).join(", ") || "not said"),
     "Parent's notes: " + (clip(profile.note, 400) || "none"),
     "",
@@ -31,7 +32,7 @@ function buildPrompt(profile) {
     "",
     "Suggest 5 NEW setups, different from the ones above. Lean toward what the kid reacted well to,",
     "and away from anything the notes say to avoid. Each must use only the listed props plus common",
-    "household items (paper, tape, string, scissors). Keep them safe for young kids, 5 to 20 minutes to set up.",
+    "household items (paper, tape, string, scissors). Keep them safe for young kids, and match the difficulty wanted.",
     "Each item: title (short), needs (which of their listed props it uses, exact names), steps (2 to 4 short steps),",
     "minutes (number), tags (lowercase interests from the list above that it fits, may be empty), why (one short",
     "sentence on why it suits this kid)."

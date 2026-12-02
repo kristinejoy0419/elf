@@ -37,6 +37,8 @@ To get a client ID: in Google Cloud Console, set up the **OAuth consent screen**
 
 - **+ Add idea** on any day lets you type your own setup, the props it uses and the interests it fits. It's saved to your ideas, shows up in suggestions, and is sent to the AI so its ideas match your taste.
 - **Upload photo** on a calendar idea adds a picture and marks the day done.
+- **Difficulty** (Any, Easy, Medium, Hard) filters ideas by setup time and is passed to the AI. Web finds and your own ideas have no time, so they fit every level.
+- **Fill my calendar** (after Generate ideas) puts one idea on each empty day from today to Christmas Eve, or the next 7 days outside December, best matches first and no repeats. **Undo** takes them back off.
 - **Month recap** shows every elf day of a month with its photo and your kid's comment. **Download picture** saves it as one image; **Print or save PDF** prints it.
 
 ## Ideas from the web

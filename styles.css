@@ -131,3 +131,9 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
   .recap-grid { min-width: 0; }
   .recap-cell { break-inside: avoid; }
 }
+
+/* difficulty and fill */
+.levels-row { justify-content: space-between; align-items: flex-end; }
+.label.light { color: #fbf6ea; }
+.fill-box { align-items: flex-end; text-align: right; }
+.fill-box .linkish { margin-left: 8px; }
