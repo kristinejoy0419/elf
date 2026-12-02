@@ -53,12 +53,30 @@ function readJSON(req, limit) {
     const chunks = [];
     req.on("data", (c) => {
       size += c.length;
-      if (size > limit) { reject(Object.assign(new Error("too large"), { status: 413 })); req.destroy(); }
-      else chunks.push(c);
+      if (size <= limit) chunks.push(c); // past the limit, keep reading so the answer still reaches the browser
     });
-    req.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null")); } catch (e) { reject(Object.assign(e, { status: 400 })); } });
+    req.on("end", () => {
+      if (size > limit) return reject(Object.assign(new Error("too-large"), { status: 413 }));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null")); } catch (e) { reject(Object.assign(e, { status: 400 })); } });
     req.on("error", reject);
   });
+}
+
+// Keep each person's saved planner small: photos are shrunk in the browser to about 50 KB,
+// and the server refuses oversized photos or more than MAX_PHOTOS of them.
+const MAX_STATE_BYTES = 8 * 1024 * 1024;
+const MAX_PHOTO_CHARS = 250 * 1024;
+const MAX_PHOTOS = 120;
+function photoProblem(state) {
+  let count = 0;
+  for (const items of Object.values(state.schedule || {})) {
+    for (const it of Array.isArray(items) ? items : []) {
+      if (!it || !it.photo) continue;
+      if (typeof it.photo !== "string" || !it.photo.startsWith("data:image/jpeg;base64,") || it.photo.length > MAX_PHOTO_CHARS) return "photo-too-big";
+      count++;
+    }
+  }
+  return count > MAX_PHOTOS ? "too-many-photos" : null;
 }
 
 const loginOn = () => Boolean(process.env.GOOGLE_CLIENT_ID);
@@ -66,7 +84,8 @@ const loginOn = () => Boolean(process.env.GOOGLE_CLIENT_ID);
 const GUEST_AI_PER_HOUR = 5;
 const guestAI = new Map(); // address -> times of recent AI requests
 function guestAllowed(req) {
-  const ip = req.socket.remoteAddress || "?";
+  // On a host the app sits behind a proxy, which passes the visitor's address along.
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress || "?";
   const now = Date.now();
   const recent = (guestAI.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
   if (recent.length >= GUEST_AI_PER_HOUR) { guestAI.set(ip, recent); return false; }
@@ -89,7 +108,7 @@ async function api(req, res, url) {
     try {
       const who = await accounts.verifyGoogleToken(body && body.credential, { clientId: process.env.GOOGLE_CLIENT_ID });
       const sid = accounts.startSession(who);
-      return json(res, 200, { user: { name: who.name, email: who.email, picture: who.picture } }, { "Set-Cookie": accounts.sessionCookie(sid) });
+      return json(res, 200, { user: { name: who.name, email: who.email, picture: who.picture } }, { "Set-Cookie": accounts.sessionCookie(sid, req.headers["x-forwarded-proto"] === "https") });
     } catch (e) {
       return json(res, 401, { error: e.message });
     }
@@ -121,13 +140,15 @@ async function api(req, res, url) {
 
   if (route === "GET /api/state") {
     if (!user) return json(res, 200, { state: null, mode: "browser" });
-    return json(res, 200, { state: accounts.loadState(user), mode: "account" });
+    return json(res, 200, { state: await accounts.loadState(user), mode: "account" });
   }
   if (route === "PUT /api/state") {
     if (!user) return json(res, 400, { error: "Not signed in" });
-    const body = await readJSON(req, 25 * 1024 * 1024);
+    const body = await readJSON(req, MAX_STATE_BYTES);
     if (!body || typeof body.state !== "object") return json(res, 400, { error: "No state" });
-    accounts.saveState(user, body.state);
+    const problem = photoProblem(body.state);
+    if (problem) return json(res, 413, { error: problem });
+    await accounts.saveState(user, body.state);
     return json(res, 200, { ok: true });
   }
   return json(res, 404, { error: "Not found" });
@@ -154,6 +175,8 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log("Elf on the Shelf planner at http://localhost:" + PORT);
+    if (loginOn() && !process.env.SESSION_SECRET) console.log("SESSION_SECRET is not set, so restarting the app signs everyone out.");
+    if (loginOn()) console.log(accounts.storageName() === "supabase" ? "Planners are saved in Supabase." : "Planners are saved in the data folder on this computer.");
     console.log(loginOn() ? "Sign in with Google is on." : "GOOGLE_CLIENT_ID is not set, so there's no login and data stays in the browser.");
     if (!process.env.GEMINI_API_KEY) console.log("GEMINI_API_KEY is not set, so AI suggestions are off.");
     if (!process.env.BRAVE_API_KEY) console.log("BRAVE_API_KEY is not set, so Pinterest and blog ideas are off.");
@@ -163,3 +186,5 @@ if (require.main === module) {
 }
 
 module.exports = server;
+module.exports.photoProblem = photoProblem;
+module.exports.MAX_PHOTOS = MAX_PHOTOS;

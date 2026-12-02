@@ -68,3 +68,48 @@ test("sign in, save and load your planner, sign out", async (t) => {
   await realFetch(base + "/api/logout", { method: "POST", headers: Object.assign({}, jsonHeaders, auth), body: "{}" });
   assert.strictEqual((await realFetch(base + "/api/state", { headers: auth })).status, 401, "old session is gone");
 });
+
+test("sessions are signed, survive a restart, and reject tampering", () => {
+  process.env.SESSION_SECRET = "s3cret";
+  const fresh = () => { delete require.cache[require.resolve("../server/accounts")]; return require("../server/accounts"); };
+  const a = fresh();
+  const sid = a.startSession({ sub: "u1", name: "Pat" });
+  const req = (v) => ({ headers: { cookie: "x=1; elf_sid=" + v } });
+  assert.strictEqual(a.userFor(req(sid)).name, "Pat");
+  const b = fresh(); // like the host restarting the app
+  assert.strictEqual(b.userFor(req(sid)).name, "Pat");
+  const [payload, mac] = sid.split(".");
+  const forged = Buffer.from(JSON.stringify({ u: { sub: "u2", name: "Eve" }, until: Date.now() + 1e9 })).toString("base64url");
+  assert.strictEqual(b.userFor(req(forged + "." + mac)), null);
+  assert.strictEqual(b.userFor(req(payload + "." + mac.slice(1) + "A")), null);
+  process.env.SESSION_SECRET = "other";
+  assert.strictEqual(fresh().userFor(req(sid)), null, "a new secret signs everyone out");
+  b.endSession(req(sid));
+  delete process.env.SESSION_SECRET;
+  assert.match(a.sessionCookie("v", true), /; Secure$/);
+  assert.doesNotMatch(a.sessionCookie("v", false), /Secure/);
+});
+
+test("planners save to and load from Supabase when it's set up", async () => {
+  const env = { SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SERVICE_KEY: "svc" };
+  const calls = [];
+  let row = null;
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (init.method === "POST") { row = JSON.parse(init.body); return { ok: true, json: async () => null }; }
+    return { ok: true, json: async () => (row ? [{ state: row.state }] : []) };
+  };
+  const user = { sub: "u1" };
+  assert.strictEqual(accounts.storageName(env), "supabase");
+  assert.strictEqual(await accounts.loadState(user, { env, fetchImpl }), null);
+  await accounts.saveState(user, { props: ["Glitter"] }, { env, fetchImpl });
+  assert.deepStrictEqual(await accounts.loadState(user, { env, fetchImpl }), { props: ["Glitter"] });
+  const save = calls.find((c) => c.init.method === "POST");
+  assert.strictEqual(save.url, "https://abc.supabase.co/rest/v1/elf_state?on_conflict=id");
+  assert.strictEqual(save.init.headers.Authorization, "Bearer svc");
+  assert.match(save.init.headers.Prefer, /merge-duplicates/);
+  assert.strictEqual(row.id, accounts.userKey(user));
+  assert.ok(!JSON.stringify(row).includes("u1"), "the Google id itself isn't stored");
+  await assert.rejects(accounts.saveState(user, {}, { env, fetchImpl: async () => ({ ok: false, status: 401 }) }), /401/);
+  assert.strictEqual(accounts.storageName({}), "files");
+});

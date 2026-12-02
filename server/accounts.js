@@ -1,19 +1,34 @@
 // Sign in with Google, plus each person's saved planner data.
 //
 // The browser gets a Google ID token from Google's sign-in button and posts it here.
-// We check it with Google, start a session (a random id in an HttpOnly cookie), and
-// keep each person's data in data/<hash of their Google id>.json.
+// We check it with Google, then hand back a signed session cookie. The cookie carries who
+// you are and when it expires, signed with SESSION_SECRET, so sign-ins survive a restart
+// (free hosts restart and sleep often). Nothing about the session is kept on the server.
+//
+// Each person's planner (props, calendar, photos) is saved:
+//   - in Supabase when SUPABASE_URL and SUPABASE_SERVICE_KEY are set (for hosting), or
+//   - in data/<hash of their Google id>.json otherwise (for running on your own computer).
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
 const DATA_DIR = process.env.ELF_DATA_DIR || path.join(__dirname, "..", "data");
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-const sessions = new Map(); // session id -> { user, until }
+const TABLE = "elf_state";
+const ended = new Map(); // signed-out cookies, until they'd have expired anyway
 
+// Without SESSION_SECRET, a random one is made at startup, so restarting signs everyone out.
+let secret = null;
+function sessionSecret() {
+  if (!secret) secret = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+  return secret;
+}
+
+function userKey(user) {
+  return crypto.createHash("sha256").update("elf:" + user.sub).digest("hex").slice(0, 32);
+}
 function fileFor(user) {
-  const id = crypto.createHash("sha256").update("elf:" + user.sub).digest("hex").slice(0, 32);
-  return path.join(DATA_DIR, id + ".json");
+  return path.join(DATA_DIR, userKey(user) + ".json");
 }
 
 async function verifyGoogleToken(credential, { clientId, fetchImpl = globalThis.fetch }) {
@@ -29,10 +44,14 @@ async function verifyGoogleToken(credential, { clientId, fetchImpl = globalThis.
   return { sub: info.sub, email: info.email, name: info.name || info.email, picture: info.picture || null };
 }
 
+function sign(payload) {
+  return crypto.createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+}
+
+// Returns the cookie value for a new session.
 function startSession(user) {
-  const sid = crypto.randomBytes(32).toString("hex");
-  sessions.set(sid, { user, until: Date.now() + SESSION_MS });
-  return sid;
+  const payload = Buffer.from(JSON.stringify({ u: user, until: Date.now() + SESSION_MS, n: crypto.randomBytes(8).toString("hex") })).toString("base64url");
+  return payload + "." + sign(payload);
 }
 
 function cookieValue(req, name) {
@@ -45,32 +64,73 @@ function cookieValue(req, name) {
 
 function userFor(req) {
   const sid = cookieValue(req, "elf_sid");
-  const s = sid && sessions.get(sid);
-  if (!s) return null;
-  if (s.until < Date.now()) { sessions.delete(sid); return null; }
-  return s.user;
+  if (!sid || ended.has(sid)) return null;
+  const [payload, mac] = sid.split(".");
+  if (!payload || !mac) return null;
+  const want = Buffer.from(sign(payload));
+  const got = Buffer.from(mac);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  try {
+    const s = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!s.u || !(s.until > Date.now())) return null;
+    return s.u;
+  } catch (e) {
+    return null;
+  }
 }
 
 function endSession(req) {
   const sid = cookieValue(req, "elf_sid");
-  if (sid) sessions.delete(sid);
+  if (!sid) return;
+  const now = Date.now();
+  for (const [k, until] of ended) if (until < now) ended.delete(k);
+  ended.set(sid, now + SESSION_MS);
 }
 
-function sessionCookie(sid) {
-  return "elf_sid=" + sid + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + SESSION_MS / 1000;
+// Secure is added when the app is served over https (as it is on a host).
+function sessionCookie(sid, secure) {
+  return "elf_sid=" + sid + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + SESSION_MS / 1000 + (secure ? "; Secure" : "");
 }
 const clearCookie = "elf_sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
 
-function loadState(user) {
-  try { return JSON.parse(fs.readFileSync(fileFor(user), "utf8")); } catch (e) { return null; }
+// ---------- where planners are saved ----------
+function supabase(env = process.env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return null;
+  const base = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + TABLE;
+  const headers = { apikey: env.SUPABASE_SERVICE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_KEY, "Content-Type": "application/json" };
+  return { base, headers };
+}
+function storageName(env = process.env) {
+  return supabase(env) ? "supabase" : "files";
 }
 
-function saveState(user, state) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const file = fileFor(user);
-  const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(state));
-  fs.renameSync(tmp, file); // swap in whole, so a crash never leaves half a file
+async function loadState(user, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const db = supabase(env);
+  if (!db) {
+    try { return JSON.parse(fs.readFileSync(fileFor(user), "utf8")); } catch (e) { return null; }
+  }
+  const res = await fetchImpl(db.base + "?id=eq." + userKey(user) + "&select=state", { headers: db.headers });
+  if (!res.ok) throw new Error("Supabase answered " + res.status + " when loading");
+  const rows = await res.json();
+  return rows.length ? rows[0].state : null;
 }
 
-module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, _sessions: sessions };
+async function saveState(user, state, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const db = supabase(env);
+  if (!db) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const file = fileFor(user);
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, file); // swap in whole, so a crash never leaves half a file
+    return;
+  }
+  const res = await fetchImpl(db.base + "?on_conflict=id", {
+    method: "POST",
+    headers: Object.assign({ Prefer: "resolution=merge-duplicates,return=minimal" }, db.headers),
+    body: JSON.stringify({ id: userKey(user), state, updated_at: new Date().toISOString() })
+  });
+  if (!res.ok) throw new Error("Supabase answered " + res.status + " when saving");
+}
+
+module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, storageName, userKey };

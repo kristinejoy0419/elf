@@ -59,6 +59,12 @@
     try {
       const res = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) });
       if (res.status === 401) return showSignIn("You were signed out. Sign in again to keep saving.");
+      if (res.status === 413) {
+        const why = ((await res.json().catch(() => ({}))).error) || "";
+        return setSaveNote(why === "too-many-photos"
+          ? "Not saved: you've reached the photo limit. Remove a few old photos to save new ones."
+          : "Not saved: that photo is too large. Try a different one.");
+      }
       if (!res.ok) throw new Error("status " + res.status);
       setSaveNote("");
     } catch (e) {
@@ -487,7 +493,10 @@
         c.height = Math.round(img.height * scale);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(img.src);
-        resolve(c.toDataURL("image/jpeg", 0.7));
+        // Aim for about 50 KB, so a whole season of photos stays small.
+        let out = c.toDataURL("image/jpeg", 0.7);
+        if (out.length > 120000) out = c.toDataURL("image/jpeg", 0.5);
+        resolve(out);
       };
       img.src = URL.createObjectURL(file);
     });
