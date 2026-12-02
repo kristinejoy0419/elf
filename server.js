@@ -2,6 +2,19 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+
+// Load keys from a .env file next to this one, if there is one. Real environment variables win.
+function loadEnv(file) {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch (e) { return; }
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m || process.env[m[1]] !== undefined) continue;
+    process.env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
+loadEnv(path.join(__dirname, ".env"));
+
 const { findIdeas } = require("./server/feed");
 
 const PORT = Number(process.env.PORT) || 8000;
