@@ -177,9 +177,9 @@ async function previewImage(pageUrl, ctx) {
     const res = await ctx.fetchImpl(pageUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; " + UA + ")", Accept: "text/html" },
       redirect: "follow",
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(10000)
     });
-    if (res.ok) img = metaImage((await res.text()).slice(0, 500000), pageUrl);
+    if (res.ok) img = metaImage((await res.text()).slice(0, 3000000), pageUrl); // Pinterest pages are ~1.4 MB with og:image near the end
   } catch (e) { /* no picture, that's fine */ }
   imageCache.set(pageUrl, img);
   return img;

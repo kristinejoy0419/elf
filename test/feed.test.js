@@ -167,3 +167,8 @@ test("ideas without a thumbnail get the page's preview image", async () => {
   const { ideas } = await findIdeas({ props: ["Fairy lights"] }, { fetchImpl, env: { BRAVE_API_KEY: "b" }, now: () => 0 });
   assert.strictEqual(ideas.find((i) => i.source === "Blog").thumbnail, "https://craftymom.example.com/elf.jpg");
 });
+
+test("finds the preview image near the end of a very large page", () => {
+  const html = "<html>" + "x".repeat(1400000) + '<meta content="https://i.pinimg.com/736x/a.jpg" name="og:image" property="og:image"/></html>';
+  assert.strictEqual(metaImage(html.slice(0, 3000000), "https://www.pinterest.com/pin/1/"), "https://i.pinimg.com/736x/a.jpg");
+});
