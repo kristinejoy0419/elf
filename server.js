@@ -21,6 +21,7 @@ function loadEnv(file) {
   }
 }
 loadEnv(path.join(__dirname, ".env"));
+loadEnv("/etc/secrets/.env"); // Render puts a secret file named .env here
 
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
