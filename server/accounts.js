@@ -6,7 +6,7 @@
 // (free hosts restart and sleep often). Nothing about the session is kept on the server.
 //
 // Each person's planner (props, calendar, photos) is saved:
-//   - in Supabase when SUPABASE_URL and SUPABASE_SERVICE_KEY are set (for hosting), or
+//   - in Supabase when SUPABASE_URL and SUPABASE_SECRET_KEY are set (for hosting), or
 //   - in data/<hash of their Google id>.json otherwise (for running on your own computer).
 const crypto = require("crypto");
 const fs = require("fs");
@@ -95,9 +95,10 @@ const clearCookie = "elf_sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
 
 // ---------- where planners are saved ----------
 function supabase(env = process.env) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return null;
+  const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY; // either name works
+  if (!env.SUPABASE_URL || !key) return null;
   const base = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + TABLE;
-  const headers = { apikey: env.SUPABASE_SERVICE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_KEY, "Content-Type": "application/json" };
+  const headers = { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" };
   return { base, headers };
 }
 function storageName(env = process.env) {
