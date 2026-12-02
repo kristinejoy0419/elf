@@ -63,6 +63,19 @@ function readJSON(req, limit) {
 
 const loginOn = () => Boolean(process.env.GOOGLE_CLIENT_ID);
 
+const GUEST_AI_PER_HOUR = 5;
+const guestAI = new Map(); // address -> times of recent AI requests
+function guestAllowed(req) {
+  const ip = req.socket.remoteAddress || "?";
+  const now = Date.now();
+  const recent = (guestAI.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= GUEST_AI_PER_HOUR) { guestAI.set(ip, recent); return false; }
+  recent.push(now);
+  guestAI.set(ip, recent);
+  if (guestAI.size > 5000) guestAI.clear();
+  return true;
+}
+
 async function api(req, res, url) {
   const user = accounts.userFor(req);
   const route = req.method + " " + url.pathname;
@@ -86,7 +99,24 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true }, { "Set-Cookie": accounts.clearCookie });
   }
 
-  // Everything below needs a signed-in person when login is turned on.
+  // Ideas work for visitors trying the app before they sign in. Web results are cached, and
+  // AI requests from visitors are capped per address so the free Gemini quota lasts.
+  if (route === "GET /api/ideas") {
+    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
+    return json(res, 200, result);
+  }
+  if (route === "POST /api/suggest") {
+    if (loginOn() && !user && !guestAllowed(req)) return json(res, 429, { error: "guest-limit" });
+    const body = await readJSON(req, 200000);
+    try {
+      return json(res, 200, { ideas: await suggestIdeas(body || {}) });
+    } catch (e) {
+      console.warn("Gemini:", e.message);
+      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error" });
+    }
+  }
+
+  // Everything below (your saved planner) needs a signed-in person when login is turned on.
   if (loginOn() && !user) return json(res, 401, { error: "Please sign in" });
 
   if (route === "GET /api/state") {
@@ -99,19 +129,6 @@ async function api(req, res, url) {
     if (!body || typeof body.state !== "object") return json(res, 400, { error: "No state" });
     accounts.saveState(user, body.state);
     return json(res, 200, { ok: true });
-  }
-  if (route === "GET /api/ideas") {
-    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
-    return json(res, 200, result);
-  }
-  if (route === "POST /api/suggest") {
-    const body = await readJSON(req, 200000);
-    try {
-      return json(res, 200, { ideas: await suggestIdeas(body || {}) });
-    } catch (e) {
-      console.warn("Gemini:", e.message);
-      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error" });
-    }
   }
   return json(res, 404, { error: "Not found" });
 }

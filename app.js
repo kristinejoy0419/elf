@@ -28,7 +28,9 @@
   state.weekOffset = 0;
   // Web ideas from the server's YouTube/Reddit feed. Not saved; reloaded on "Generate ideas".
   let feed = { status: "idle", ideas: [], sources: null };
-  const getIdea = (id) => byId[id] || state.saved[id] || state.custom.find((i) => i.id === id) ||
+  // A day can hold just a photo, with no idea picked first.
+  const PHOTO_ONLY = { id: "elf-day", title: "Elf day", needs: [], tags: [], steps: [] };
+  const getIdea = (id) => (id === PHOTO_ONLY.id ? PHOTO_ONLY : null) || byId[id] || state.saved[id] || state.custom.find((i) => i.id === id) ||
     state.ai.find((i) => i.id === id) || feed.ideas.find((i) => i.id === id);
 
   function withDefaults(s) {
@@ -43,6 +45,7 @@
   }
   let saveTimer = null;
   function save() {
+    if (mode === "preview") return; // trying it out before signing in: nothing is kept
     if (mode === "account") {
       // Save to your account a moment after the last change, so typing doesn't send a request per key.
       clearTimeout(saveTimer);
@@ -306,6 +309,7 @@
       loading: "Asking AI for ideas…",
       "no-key": "AI ideas are off until a Gemini key is set",
       busy: "AI is busy (free-tier limit). Try again in a minute",
+      "guest-limit": "Sign in to get more AI ideas",
       error: "AI didn't answer. Try again",
       offline: "AI ideas need the app's server (npm start)"
     }[aiStatus] || "";
@@ -421,7 +425,14 @@
         el("div", { class: "day-head" }, el("span", {}, day.name), el("span", { class: "muted" }, String(day.date.getDate()))),
         ...items.map((it, idx) => renderScheduled(day.key, it, idx)),
         el("button", { class: "ghost", type: "button", style: "align-self:flex-start",
-          onclick: () => pickIdea(day) }, "+ Add idea"));
+          onclick: () => pickIdea(day) }, "+ Add idea"),
+        items.length ? null : el("div", { class: "photo-btn" },
+          el("input", { id: "photo-day-" + day.key, class: "sr-only", type: "file", accept: "image/*",
+            onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => {
+              (state.schedule[day.key] = state.schedule[day.key] || []).push({ id: PHOTO_ONLY.id, done: true, comment: "", photo });
+              save(); renderWeek();
+            }) }),
+          el("label", { class: "ghost upload", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload photo")));
     }));
   }
 
@@ -440,7 +451,7 @@
       el("div", { class: "photo-btn" },
         el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
           onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => update({ photo, done: true })) }),
-        el("label", { class: "btn sm upload", for: fileId }, cameraIcon(), it.photo ? "Change photo" : "Upload photo")),
+        el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), it.photo ? "Change photo" : "Upload photo")),
       it.done
         ? el("div", { class: "stack-sm" },
             el("label", { class: "muted", for: "c-" + fileId }, "What did your kid say?"),
@@ -570,6 +581,7 @@
       if (location.protocol !== "file:") askAI(); else $("#ideas").scrollIntoView({ behavior: "smooth" });
     });
     $("#open-recap").addEventListener("click", openRecap);
+    $("#signin-close").addEventListener("click", hideSignIn);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
     $("#recap-print").addEventListener("click", () => {
@@ -721,6 +733,7 @@
   }
   async function showSignIn(message) {
     $("#signin").hidden = false;
+    $("#signin-close").hidden = mode !== "preview";
     document.body.classList.add("locked");
     $("#signin-msg").textContent = message || "";
     try {
@@ -731,31 +744,59 @@
       $("#signin-msg").textContent = "Couldn't load Google sign-in. Check your internet connection and reload.";
     }
   }
+  // Photos are the finished setups people want to keep, so they need an account.
+  function needAccountForPhotos(e) {
+    if (mode !== "preview") return;
+    e.preventDefault();
+    showSignIn("Sign in to save photos of your finished elf setups. What you've made so far comes with you.");
+  }
+  // Before signing in, visitors can use everything, but nothing is saved.
+  async function enterPreview() {
+    mode = "preview";
+    state = withDefaults({ generated: true });
+    $("#kid").value = state.note;
+    $("#shelf-type").value = state.shelf;
+    $("#fill").hidden = false;
+    $("#preview-bar").hidden = false;
+    renderAll();
+    loadFeed();
+    try {
+      await loadGoogleScript();
+      google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential });
+      google.accounts.id.renderButton($("#gsi-preview"), { theme: "filled_black", size: "large", shape: "pill", text: "signin_with" });
+    } catch (e) {
+      $("#preview-msg").textContent = "Couldn't load Google sign-in. Check your internet connection and reload.";
+    }
+  }
   function hideSignIn() {
     $("#signin").hidden = true;
     document.body.classList.remove("locked");
   }
   async function onGoogleCredential(response) {
-    $("#signin-msg").textContent = "Signing you in…";
+    const msg = $("#signin").hidden ? $("#preview-msg") : $("#signin-msg");
+    msg.textContent = "Signing you in…";
     try {
       const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: response.credential }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sign-in failed");
       await enterAccount(data.user);
     } catch (e) {
-      $("#signin-msg").textContent = "Sign-in didn't work: " + e.message;
+      msg.textContent = "Sign-in didn't work: " + e.message;
     }
   }
   async function enterAccount(user) {
+    const wasPreview = mode === "preview";
     account = user;
     mode = "account";
     const data = await (await fetch("/api/state")).json();
     if (data.state) {
       state = withDefaults(data.state);
     } else {
-      state = load(); // first sign-in: bring over what's already in this browser
+      // First sign-in: keep what they just made while trying it out, or what's saved in this browser.
+      if (!wasPreview) state = load();
       saveToAccount();
     }
+    $("#preview-bar").hidden = true;
     state.weekOffset = 0;
     $("#kid").value = state.note;
     $("#shelf-type").value = state.shelf;
@@ -797,7 +838,7 @@
     googleClientId = config.googleClientId;
     const me = await (await fetch("/api/me")).json();
     if (me.user) await enterAccount(me.user);
-    else showSignIn();
+    else enterPreview();
   }
   boot();
 })();

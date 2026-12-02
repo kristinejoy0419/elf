@@ -137,3 +137,9 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
 .label.light { color: #fbf6ea; }
 .fill-box { align-items: flex-end; text-align: right; }
 .fill-box .linkish { margin-left: 8px; }
+
+/* trying it out before signing in */
+.preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px; border-radius: 14px; background: rgba(245, 184, 46, .12); border: 1px solid rgba(246, 216, 138, .45); font-size: 14px; line-height: 1.45; }
+.preview-bar[hidden] { display: none; }
+.preview-bar strong { color: #ffe9b0; margin-right: 4px; }
+.preview-bar .muted { margin-top: 4px; }

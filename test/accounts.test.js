@@ -43,7 +43,10 @@ test("sign in, save and load your planner, sign out", async (t) => {
   const jsonHeaders = { "Content-Type": "application/json" };
 
   assert.strictEqual((await realFetch(base + "/api/state")).status, 401, "signed out can't read data");
-  assert.strictEqual((await realFetch(base + "/api/ideas?props=a")).status, 401, "signed out can't use the search keys");
+  assert.strictEqual((await realFetch(base + "/api/ideas?props=a")).status, 200, "visitors can try ideas before signing in");
+  const guestAsk = () => realFetch(base + "/api/suggest", { method: "POST", headers: jsonHeaders, body: "{}" }).then((r) => r.status);
+  for (let i = 0; i < 5; i++) assert.notStrictEqual(await guestAsk(), 429, "visitors get a few AI tries");
+  assert.strictEqual(await guestAsk(), 429, "then visitors are asked to sign in");
   const cfg = await (await realFetch(base + "/api/config")).json();
   assert.strictEqual(cfg.googleClientId, "client-123");
 
