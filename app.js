@@ -254,8 +254,8 @@
     save(); renderWeek(); renderIdeas();
     const msg = filled.length
       ? "Filled " + filled.length + " day" + (filled.length === 1 ? "" : "s") + " up to " + end.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "." +
-        (emptyLeft ? " Ran out of ideas with " + emptyLeft + " day" + (emptyLeft === 1 ? "" : "s") + " still open. Suggest with AI for more, then fill again." : "")
-      : "Every day is already planned, or there are no more ideas that fit. Try another difficulty or Suggest with AI.";
+        (emptyLeft ? " Ran out of ideas with " + emptyLeft + " day" + (emptyLeft === 1 ? "" : "s") + " still open. Press Generate ideas for more, then fill again." : "")
+      : "Every day is already planned, or there are no more ideas that fit. Try another difficulty or press Generate ideas again.";
     $("#fill-note").replaceChildren(msg, filled.length ? el("button", { class: "linkish light", type: "button", onclick: undoFill }, "Undo") : "");
     if (filled.length) $("#calendar").scrollIntoView({ behavior: "smooth" });
   }
@@ -563,9 +563,12 @@
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
     $("#shelf-type").value = state.shelf;
     $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
-    $("#ask-ai").addEventListener("click", askAI);
     $("#fill").addEventListener("click", fillCalendar);
-    $("#generate").addEventListener("click", () => { state.generated = true; $("#fill").hidden = false; save(); loadFeed(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
+    // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
+    $("#generate").addEventListener("click", () => {
+      state.generated = true; $("#fill").hidden = false; save(); loadFeed();
+      if (location.protocol !== "file:") askAI(); else $("#ideas").scrollIntoView({ behavior: "smooth" });
+    });
     $("#open-recap").addEventListener("click", openRecap);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });

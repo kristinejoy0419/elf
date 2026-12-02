@@ -31,7 +31,7 @@ To get a client ID: in Google Cloud Console, set up the **OAuth consent screen**
 
 ## AI suggestions
 
-"Suggest with AI" sends Google's Gemini your props, your kid's interests, your notes, the setups you've done with your kid's reactions, and your own ideas, and asks for new setups that only use what you have. Set `GEMINI_API_KEY` (free from aistudio.google.com/apikey). The free tier has daily limits, and Google may use free-tier requests to improve its products. `GEMINI_MODEL` picks a different model (default `gemini-flash-latest`).
+"Generate ideas" also sends Google's Gemini your props, your kid's interests, your notes, the setups you've done with your kid's reactions, and your own ideas, and asks for new setups that only use what you have. Set `GEMINI_API_KEY` (free from aistudio.google.com/apikey). The free tier has daily limits, and Google may use free-tier requests to improve its products. `GEMINI_MODEL` picks a different model (default `gemini-flash-latest`).
 
 ## Your own ideas and the month recap
 
