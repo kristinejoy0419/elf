@@ -21,7 +21,8 @@ function loadEnv(file) {
   }
 }
 loadEnv(path.join(__dirname, ".env"));
-loadEnv("/etc/secrets/.env"); // Render puts a secret file named .env here
+// Render puts secret files in /etc/secrets. Read every one, whatever it's named.
+try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("/etc/secrets", f)); } catch (e) { /* not on Render */ }
 
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
