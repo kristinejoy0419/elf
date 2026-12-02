@@ -15,25 +15,55 @@
     generated: false,
     weekOffset: 0,
     schedule: {}, // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
-    saved: {} // web ideas that were scheduled, by id, so the calendar can show them later
+    saved: {}, // web ideas that were scheduled, by id, so the calendar can show them later
+    custom: [], // setups you came up with yourself (+ Add idea › Your own idea)
+    ai: [] // the latest AI suggestions, kept so you can schedule them later
   };
 
+  // Where your data lives: this browser, or your account on the app's server once you sign in.
+  let mode = "browser";
+  let account = null;
   let state = load();
   state.weekOffset = 0;
   // Web ideas from the server's YouTube/Reddit feed. Not saved; reloaded on "Generate ideas".
   let feed = { status: "idle", ideas: [], sources: null };
-  const getIdea = (id) => byId[id] || state.saved[id] || feed.ideas.find((i) => i.id === id);
+  const getIdea = (id) => byId[id] || state.saved[id] || state.custom.find((i) => i.id === id) ||
+    state.ai.find((i) => i.id === id) || feed.ideas.find((i) => i.id === id);
 
+  function withDefaults(s) {
+    return Object.assign(JSON.parse(JSON.stringify(defaults)), s || {});
+  }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return Object.assign({}, defaults, JSON.parse(raw));
+      if (raw) return withDefaults(JSON.parse(raw));
     } catch (e) { /* storage unavailable */ }
-    return JSON.parse(JSON.stringify(defaults));
+    return withDefaults();
   }
+  let saveTimer = null;
   function save() {
+    if (mode === "account") {
+      // Save to your account a moment after the last change, so typing doesn't send a request per key.
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveToAccount, 600);
+      return;
+    }
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { console.warn("Could not save (storage full or blocked).", e); }
+  }
+  async function saveToAccount() {
+    try {
+      const res = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) });
+      if (res.status === 401) return showSignIn("You were signed out. Sign in again to keep saving.");
+      if (!res.ok) throw new Error("status " + res.status);
+      setSaveNote("");
+    } catch (e) {
+      setSaveNote("Couldn't save just now. We'll try again on your next change.");
+    }
+  }
+  function setSaveNote(text) {
+    const n = document.getElementById("save-note");
+    if (n) n.textContent = text;
   }
 
   // ---------- helpers ----------
@@ -102,10 +132,11 @@
     const interests = interestWords();
     const avoid = dislikes();
     const liked = likedTags();
-    return IDEAS.map((idea) => {
+    return IDEAS.concat(state.custom).map((idea) => {
       const have = idea.needs.filter(hasProp);
       const missing = idea.needs.filter((n) => !hasProp(n));
       let score = have.length * 2;
+      if (idea.mine) score += 2 + (idea.rating || 0); // your own setups, more so the ones your kid loved
       for (const t of idea.tags) {
         if (interests.some((w) => w.includes(t) || t.includes(w))) score += 3;
         if (avoid.includes(t)) score -= 10;
@@ -113,7 +144,7 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => r.missing.length === 0 && !r.idea.tags.some((t) => avoid.includes(t)))
+      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -177,6 +208,69 @@
     renderIdeas();
   }
 
+  // ---------- AI suggestions (Gemini, through the app's server) ----------
+  let aiStatus = "idle"; // idle | loading | error | no-key | busy | offline
+  function profileForAI() {
+    const history = [];
+    for (const [day, items] of Object.entries(state.schedule).sort()) {
+      for (const it of items) {
+        const idea = getIdea(it.id);
+        if (idea) history.push({ day, title: idea.title, done: it.done, comment: it.comment || "" });
+      }
+    }
+    return {
+      props: state.props, shelf: state.shelf, interests: state.picked, note: state.note, history,
+      custom: state.custom.map((c) => ({ title: c.title, needs: c.needs }))
+    };
+  }
+  async function askAI() {
+    aiStatus = "loading";
+    state.generated = true;
+    renderIdeas();
+    try {
+      const res = await fetch("/api/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profileForAI()) });
+      if (res.status === 401) return showSignIn("Sign in to get AI ideas.");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(), { code: data.error || "error" });
+      // Keep ideas already on the calendar, swap in the fresh batch.
+      const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
+      state.ai = state.ai.filter((i) => used.has(i.id)).concat(data.ideas || []);
+      aiStatus = "idle";
+      save();
+    } catch (e) {
+      aiStatus = e.code || (location.protocol === "file:" ? "offline" : "error");
+    }
+    renderIdeas();
+    $("#ideas").scrollIntoView({ behavior: "smooth" });
+  }
+  function aiNote() {
+    return {
+      loading: "Asking AI for ideas…",
+      "no-key": "AI ideas are off until a Gemini key is set",
+      busy: "AI is busy (free-tier limit). Try again in a minute",
+      error: "AI didn't answer. Try again",
+      offline: "AI ideas need the app's server (npm start)"
+    }[aiStatus] || "";
+  }
+  function rankedAI() {
+    const avoid = dislikes();
+    const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
+    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t))).map((idea) => ({ idea }));
+  }
+  function renderAIIdea(idea) {
+    return el("article", { class: "idea ai" },
+      el("h3", {}, idea.title),
+      el("div", { class: "chips" },
+        el("span", { class: "tag ai-tag" }, "AI idea"),
+        idea.needs.length ? el("span", { class: "tag" }, "Uses: " + idea.needs.join(", ")) : null,
+        ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
+      idea.why ? el("p", { class: "why" }, idea.why) : null,
+      el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))),
+      el("div", { class: "muted" }, "About " + idea.minutes + " minutes"),
+      el("div", { class: "actions" },
+        el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")));
+  }
+
   function rankedWeb() {
     const avoid = dislikes();
     const liked = likedTags();
@@ -230,28 +324,30 @@
     }
     const ranked = rankedIdeas();
     const web = rankedWeb();
+    const ai = rankedAI();
     const n = state.props.length;
     const counts = [];
+    if (ai.length) counts.push(ai.length + " from AI");
     if (web.length) counts.push(web.length + " from the web");
     if (ranked.length) counts.push(ranked.length + " from the built-in list");
     $("#ideas-meta").textContent = [
       (counts.join(" + ") || "No ideas") + " matched to your " + n + " item" + (n === 1 ? "" : "s"),
-      feedNote()
+      feedNote(), aiNote()
     ].filter(Boolean).join(" · ");
-    if (!ranked.length && !web.length) {
+    if (!ranked.length && !web.length && !ai.length) {
       list.replaceChildren(el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube, Pinterest and blogs…" :
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
-    list.replaceChildren(...web.map(({ idea }) => renderWebIdea(idea)), ...ranked.map(({ idea, have }) =>
+    list.replaceChildren(...ai.map(({ idea }) => renderAIIdea(idea)), ...web.map(({ idea }) => renderWebIdea(idea)), ...ranked.map(({ idea, have }) =>
       el("article", { class: "idea" },
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
-          el("span", { class: "tag" }, "Elf planner"),
-          el("span", { class: "tag" }, "Uses: " + have.join(", ")),
+          el("span", { class: "tag" + (idea.mine ? " mine-tag" : "") }, idea.mine ? "Your idea" : "Elf planner"),
+          have.length ? el("span", { class: "tag" }, "Uses: " + have.join(", ")) : null,
           ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
-        el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))),
-        el("div", { class: "muted" }, "About " + idea.minutes + " minutes · fits a " + state.shelf.toLowerCase()),
+        idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
+        el("div", { class: "muted" }, (idea.minutes ? "About " + idea.minutes + " minutes · " : "") + "fits a " + state.shelf.toLowerCase()),
         el("div", { class: "actions" },
           el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")))));
   }
@@ -346,9 +442,42 @@
         d.name + " " + d.date.getDate(), el("span", { class: "muted" }, String((state.schedule[d.key] || []).length || "")))));
   }
   function pickIdea(day) {
-    openPicker("Add an idea for " + day.name + " " + day.date.getDate(), rankedWeb().concat(rankedIdeas()).map(({ idea }) =>
+    const choices = rankedAI().concat(rankedWeb(), rankedIdeas()).map(({ idea }) =>
       el("button", { class: "ghost pick", type: "button", onclick: () => schedule(day.key, idea.id) },
-        idea.title, el("span", { class: "muted" }, idea.minutes ? idea.minutes + " min" : idea.source))));
+        idea.title, el("span", { class: "muted" }, idea.mine ? "Yours" : idea.source === "AI" ? "AI idea" : idea.minutes ? idea.minutes + " min" : idea.source)));
+    openPicker("Add an idea for " + day.name + " " + day.date.getDate(), [ownIdeaForm(day), el("div", { class: "label" }, "Or pick one"), ...choices]);
+  }
+
+  // Your own setup: saved to your ideas, scheduled for this day, and used to tune suggestions.
+  function ownIdeaForm(day) {
+    const f = el("div", { class: "own stack-sm" },
+      el("div", { class: "label" }, "Your own idea"),
+      el("label", { class: "muted", for: "own-title" }, "What's the setup?"),
+      el("input", { id: "own-title", class: "field", placeholder: "e.g. Elf zip-lining across the bookcase" }),
+      el("label", { class: "muted", for: "own-needs" }, "Props it uses (comma separated)"),
+      el("input", { id: "own-needs", class: "field", placeholder: "e.g. string, fairy lights" }),
+      el("label", { class: "muted", for: "own-notes" }, "How to set it up (optional, one step per line)"),
+      el("textarea", { id: "own-notes", class: "field", rows: "2" }),
+      el("div", { class: "label" }, "Fits what your kid loves"),
+      el("div", { class: "chips", id: "own-tags" }, ...state.tags.map((t) =>
+        el("button", { class: "chip", type: "button", "aria-pressed": state.picked.includes(t) ? "true" : "false",
+          onclick: (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") === "true" ? "false" : "true") }, t))),
+      el("button", { class: "btn sm", type: "button", onclick: () => {
+        const title = $("#own-title").value.trim();
+        if (!title) { $("#own-title").focus(); return; }
+        const needs = $("#own-needs").value.split(",").map((s) => s.trim()).filter(Boolean);
+        for (const n of needs) if (!state.props.some((p) => p.toLowerCase() === n.toLowerCase())) state.props.push(n);
+        const idea = {
+          id: "my-" + Date.now().toString(36), mine: true, source: "Yours", title, needs,
+          steps: $("#own-notes").value.split(/\n/).map((s) => s.trim()).filter(Boolean),
+          tags: [...document.querySelectorAll("#own-tags [aria-pressed=true]")].map((b) => b.textContent.toLowerCase()),
+          minutes: 0, rating: 0
+        };
+        state.custom.push(idea);
+        schedule(day.key, idea.id);
+        renderProps(); if (state.generated) renderIdeas();
+      } }, "Add my idea"));
+    return f;
   }
 
   // ---------- events ----------
@@ -376,7 +505,17 @@
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
     $("#shelf-type").value = state.shelf;
     $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
+    $("#ask-ai").addEventListener("click", askAI);
     $("#generate").addEventListener("click", () => { state.generated = true; save(); loadFeed(); $("#ideas").scrollIntoView({ behavior: "smooth" }); });
+    $("#open-recap").addEventListener("click", openRecap);
+    $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
+    $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
+    $("#recap-print").addEventListener("click", () => {
+      document.body.classList.add("printing-recap");
+      window.print();
+      document.body.classList.remove("printing-recap");
+    });
+    $("#recap-download").addEventListener("click", downloadRecap);
     $("#prev").addEventListener("click", () => { state.weekOffset--; save(); renderWeek(); });
     $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
@@ -400,9 +539,203 @@
     }, { passive: true });
   }
 
-  renderLights();
-  trackNav();
-  bind();
-  renderAll();
-  if (state.generated) loadFeed();
+  // ---------- Month recap ----------
+  let recapMonth = null; // Date for the 1st of the month shown
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function monthDays(first) {
+    // Monday-first grid: leading blanks, then each day with its scheduled items.
+    const lead = (first.getDay() + 6) % 7;
+    const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const cells = Array.from({ length: lead }, () => null);
+    for (let d = 1; d <= count; d++) {
+      const date = new Date(first.getFullYear(), first.getMonth(), d);
+      const items = (state.schedule[iso(date)] || []).map((it) => ({ it, idea: getIdea(it.id) })).filter((x) => x.idea);
+      cells.push({ day: d, items });
+    }
+    while (cells.length % 7) cells.push(null);
+    return cells;
+  }
+  function recapTitle() {
+    return "Our Elf on the Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
+  }
+  function openRecap() {
+    const now = new Date();
+    recapMonth = recapMonth || new Date(now.getFullYear(), now.getMonth(), 1);
+    renderRecap();
+    $("#recap").showModal();
+  }
+  function renderRecap() {
+    $("#recap-title").textContent = recapTitle();
+    const cells = monthDays(recapMonth);
+    const done = cells.filter((c) => c && c.items.some((x) => x.it.done)).length;
+    $("#recap-meta").textContent = done ? done + " elf day" + (done === 1 ? "" : "s") + " this month" : "No finished elf days this month yet";
+    $("#recap-grid").replaceChildren(
+      ...DAY_NAMES.map((n) => el("div", { class: "recap-head" }, n)),
+      ...cells.map((c) => {
+        if (!c) return el("div", { class: "recap-cell empty-cell" });
+        const pic = c.items.find((x) => x.it.photo);
+        const main = pic || c.items[0];
+        return el("div", { class: "recap-cell" + (pic ? " has-photo" : "") },
+          el("div", { class: "recap-day" }, String(c.day)),
+          pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
+          main ? el("div", { class: "recap-name" }, main.idea.title) : null,
+          main && main.it.comment ? el("div", { class: "recap-quote" }, "\u201c" + main.it.comment + "\u201d") : null,
+          c.items.length > 1 ? el("div", { class: "recap-more" }, "+" + (c.items.length - 1) + " more") : null);
+      }));
+  }
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+  function fitText(ctx, text, maxW) {
+    if (ctx.measureText(text).width <= maxW) return text;
+    while (text.length > 1 && ctx.measureText(text + "…").width > maxW) text = text.slice(0, -1);
+    return text + "…";
+  }
+  // Draw the month as one picture you can save, share or print.
+  async function downloadRecap() {
+    const cells = monthDays(recapMonth);
+    const W = 1600, pad = 40, cw = (W - pad * 2) / 7, ch = 250, top = 150;
+    const rows = cells.length / 7;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = top + 40 + rows * ch + pad;
+    const x = c.getContext("2d");
+    x.fillStyle = "#14372a"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#fbf6ea"; x.font = "600 52px Georgia, serif"; x.textBaseline = "top";
+    x.fillText(recapTitle(), pad, 48);
+    x.font = "600 20px system-ui, sans-serif"; x.fillStyle = "#d5e3d9";
+    DAY_NAMES.forEach((n, i) => x.fillText(n, pad + i * cw + 10, top + 8));
+    for (let i = 0; i < cells.length; i++) {
+      const cx = pad + (i % 7) * cw, cy = top + 40 + Math.floor(i / 7) * ch;
+      x.fillStyle = cells[i] ? "#FBF8F1" : "rgba(255,255,255,.06)";
+      x.fillRect(cx + 4, cy + 4, cw - 8, ch - 8);
+      const cell = cells[i];
+      if (!cell) continue;
+      const pic = cell.items.find((it) => it.it.photo);
+      const main = pic || cell.items[0];
+      const iw = cw - 24, ih = 150;
+      if (pic) {
+        const img = await loadImage(pic.it.photo);
+        if (img) {
+          const s = Math.max(iw / img.width, ih / img.height);
+          const sw = iw / s, sh = ih / s;
+          x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, cx + 12, cy + 12, iw, ih);
+        }
+      }
+      x.fillStyle = "rgba(20,55,42,.85)"; x.fillRect(cx + 12, cy + 12, 40, 30);
+      x.fillStyle = "#fff"; x.font = "700 18px system-ui, sans-serif"; x.fillText(String(cell.day), cx + 20, cy + 18);
+      if (main) {
+        x.fillStyle = "#2B2A24"; x.font = "700 16px system-ui, sans-serif";
+        x.fillText(fitText(x, main.idea.title, iw), cx + 12, cy + 172);
+        if (main.it.comment) {
+          x.fillStyle = "#6B6255"; x.font = "italic 15px Georgia, serif";
+          x.fillText(fitText(x, "\u201c" + main.it.comment + "\u201d", iw), cx + 12, cy + 198);
+        }
+      }
+    }
+    const link = el("a", { href: c.toDataURL("image/jpeg", 0.9), download: "elf-on-the-shelf-" + MONTHS[recapMonth.getMonth()].toLowerCase() + "-" + recapMonth.getFullYear() + ".jpg" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }
+
+  // ---------- Sign in with Google ----------
+  let googleClientId = null;
+  let gsiLoading = null;
+  function loadGoogleScript() {
+    if (window.google && window.google.accounts) return Promise.resolve();
+    gsiLoading = gsiLoading || new Promise((resolve, reject) => {
+      const s = el("script", { src: "https://accounts.google.com/gsi/client", async: true });
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Couldn't reach Google"));
+      document.head.append(s);
+    });
+    return gsiLoading;
+  }
+  async function showSignIn(message) {
+    $("#signin").hidden = false;
+    document.body.classList.add("locked");
+    $("#signin-msg").textContent = message || "";
+    try {
+      await loadGoogleScript();
+      google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential });
+      google.accounts.id.renderButton($("#gsi-button"), { theme: "filled_black", size: "large", shape: "pill", text: "signin_with" });
+    } catch (e) {
+      $("#signin-msg").textContent = "Couldn't load Google sign-in. Check your internet connection and reload.";
+    }
+  }
+  function hideSignIn() {
+    $("#signin").hidden = true;
+    document.body.classList.remove("locked");
+  }
+  async function onGoogleCredential(response) {
+    $("#signin-msg").textContent = "Signing you in…";
+    try {
+      const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: response.credential }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Sign-in failed");
+      await enterAccount(data.user);
+    } catch (e) {
+      $("#signin-msg").textContent = "Sign-in didn't work: " + e.message;
+    }
+  }
+  async function enterAccount(user) {
+    account = user;
+    mode = "account";
+    const data = await (await fetch("/api/state")).json();
+    if (data.state) {
+      state = withDefaults(data.state);
+    } else {
+      state = load(); // first sign-in: bring over what's already in this browser
+      saveToAccount();
+    }
+    state.weekOffset = 0;
+    $("#kid").value = state.note;
+    $("#shelf-type").value = state.shelf;
+    hideSignIn();
+    renderAccount();
+    renderAll();
+    if (state.generated) loadFeed();
+  }
+  async function signOut() {
+    clearTimeout(saveTimer);
+    await saveToAccount();
+    await fetch("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    try { google.accounts.id.disableAutoSelect(); } catch (e) { /* not loaded */ }
+    location.reload();
+  }
+  function renderAccount() {
+    const box = $("#account");
+    if (!account) { box.replaceChildren(); return; }
+    box.replaceChildren(...[
+      account.picture ? el("img", { class: "avatar", src: account.picture, alt: "", referrerpolicy: "no-referrer" }) : null,
+      el("span", { class: "who" }, account.name),
+      el("button", { class: "linkish light", type: "button", onclick: signOut }, "Sign out"),
+      el("span", { class: "muted", id: "save-note", role: "status" })].filter(Boolean));
+  }
+
+  async function boot() {
+    renderLights();
+    trackNav();
+    bind();
+    renderAll();
+    let config = null;
+    if (location.protocol !== "file:") {
+      try { config = await (await fetch("/api/config")).json(); } catch (e) { /* no server */ }
+    }
+    if (!config || !config.googleClientId) {
+      if (state.generated) loadFeed();
+      return;
+    }
+    googleClientId = config.googleClientId;
+    const me = await (await fetch("/api/me")).json();
+    if (me.user) await enterAccount(me.user);
+    else showSignIn();
+  }
+  boot();
 })();

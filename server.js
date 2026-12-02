@@ -16,6 +16,8 @@ function loadEnv(file) {
 loadEnv(path.join(__dirname, ".env"));
 
 const { findIdeas } = require("./server/feed");
+const accounts = require("./server/accounts");
+const { suggestIdeas } = require("./server/ai");
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -30,20 +32,91 @@ function list(param) {
   return (param || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 20).map((s) => s.slice(0, 60));
 }
 
-function send(res, status, type, body) {
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
+function send(res, status, type, body, headers) {
+  res.writeHead(status, Object.assign({ "Content-Type": type, "Cache-Control": "no-store" }, headers || {}));
   res.end(body);
+}
+const json = (res, status, obj, headers) => send(res, status, "application/json", JSON.stringify(obj), headers);
+
+// Read a JSON request body, up to `limit` bytes. Requiring JSON also keeps other sites from posting forms here.
+function readJSON(req, limit) {
+  return new Promise((resolve, reject) => {
+    if (!/^application\/json/.test(req.headers["content-type"] || "")) return reject(Object.assign(new Error("JSON only"), { status: 415 }));
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error("too large"), { status: 413 })); req.destroy(); }
+      else chunks.push(c);
+    });
+    req.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null")); } catch (e) { reject(Object.assign(e, { status: 400 })); } });
+    req.on("error", reject);
+  });
+}
+
+const loginOn = () => Boolean(process.env.GOOGLE_CLIENT_ID);
+
+async function api(req, res, url) {
+  const user = accounts.userFor(req);
+  const route = req.method + " " + url.pathname;
+
+  if (route === "GET /api/config") {
+    return json(res, 200, { googleClientId: process.env.GOOGLE_CLIENT_ID || null, ai: Boolean(process.env.GEMINI_API_KEY) });
+  }
+  if (route === "GET /api/me") return json(res, 200, { user: user && { name: user.name, email: user.email, picture: user.picture } });
+  if (route === "POST /api/login") {
+    const body = await readJSON(req, 10000);
+    try {
+      const who = await accounts.verifyGoogleToken(body && body.credential, { clientId: process.env.GOOGLE_CLIENT_ID });
+      const sid = accounts.startSession(who);
+      return json(res, 200, { user: { name: who.name, email: who.email, picture: who.picture } }, { "Set-Cookie": accounts.sessionCookie(sid) });
+    } catch (e) {
+      return json(res, 401, { error: e.message });
+    }
+  }
+  if (route === "POST /api/logout") {
+    accounts.endSession(req);
+    return json(res, 200, { ok: true }, { "Set-Cookie": accounts.clearCookie });
+  }
+
+  // Everything below needs a signed-in person when login is turned on.
+  if (loginOn() && !user) return json(res, 401, { error: "Please sign in" });
+
+  if (route === "GET /api/state") {
+    if (!user) return json(res, 200, { state: null, mode: "browser" });
+    return json(res, 200, { state: accounts.loadState(user), mode: "account" });
+  }
+  if (route === "PUT /api/state") {
+    if (!user) return json(res, 400, { error: "Not signed in" });
+    const body = await readJSON(req, 25 * 1024 * 1024);
+    if (!body || typeof body.state !== "object") return json(res, 400, { error: "No state" });
+    accounts.saveState(user, body.state);
+    return json(res, 200, { ok: true });
+  }
+  if (route === "GET /api/ideas") {
+    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
+    return json(res, 200, result);
+  }
+  if (route === "POST /api/suggest") {
+    const body = await readJSON(req, 200000);
+    try {
+      return json(res, 200, { ideas: await suggestIdeas(body || {}) });
+    } catch (e) {
+      console.warn("Gemini:", e.message);
+      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error" });
+    }
+  }
+  return json(res, 404, { error: "Not found" });
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  if (req.method === "GET" && url.pathname === "/api/ideas") {
+  if (url.pathname.startsWith("/api/")) {
     try {
-      const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
-      return send(res, 200, "application/json", JSON.stringify(result));
+      return await api(req, res, url);
     } catch (e) {
       console.error(e);
-      return send(res, 500, "application/json", JSON.stringify({ error: "Could not load ideas" }));
+      return json(res, e.status || 500, { error: e.status ? e.message : "Something went wrong" });
     }
   }
   const file = STATIC[url.pathname];
@@ -57,6 +130,9 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log("Elf on the Shelf planner at http://localhost:" + PORT);
+    console.log(loginOn() ? "Sign in with Google is on." : "GOOGLE_CLIENT_ID is not set, so there's no login and data stays in the browser.");
+    if (!process.env.GEMINI_API_KEY) console.log("GEMINI_API_KEY is not set, so AI suggestions are off.");
+    if (!process.env.BRAVE_API_KEY) console.log("BRAVE_API_KEY is not set, so Pinterest and blog ideas are off.");
     if (!process.env.YOUTUBE_API_KEY) console.log("YOUTUBE_API_KEY is not set, so YouTube ideas are off.");
     if (!process.env.REDDIT_CLIENT_ID && process.env.REDDIT_PUBLIC !== "1") console.log("Reddit is off. Add Reddit app keys, or set REDDIT_PUBLIC=1 to try its public search.");
   });

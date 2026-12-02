@@ -17,11 +17,14 @@
       <h1 class="h2 title">Elf on the Shelf</h1>
       <p class="muted lede">Turn what's already in your house into shelf vignettes, then plan your week.</p>
     </div>
+    <div class="top-right">
+    <div class="account" id="account"></div>
     <nav class="nav">
       <a href="#shelf">Shelf</a>
       <a href="#ideas">Ideas</a>
       <a href="#calendar">Calendar</a>
     </nav>
+    </div>
   </header>
 
   <section class="card stack" id="shelf">
@@ -65,7 +68,10 @@
   <section class="stack" id="ideas">
     <div class="section-head">
       <h2 class="h2">2. Ideas for your shelf</h2>
-      <div class="muted" id="ideas-meta"></div>
+      <div class="inline">
+        <div class="muted" id="ideas-meta"></div>
+        <button class="btn sm" type="button" id="ask-ai">Suggest with AI</button>
+      </div>
     </div>
     <div class="card ideas-card">
       <div class="rail" id="idea-list"></div>
@@ -79,6 +85,7 @@
         <button class="ghost" id="prev" aria-label="Previous week">‹ Prev</button>
         <div class="week-label" id="week-label"></div>
         <button class="ghost" id="next" aria-label="Next week">Next ›</button>
+        <button class="btn sm" id="open-recap" type="button">Month recap</button>
       </div>
     </div>
     <div class="card week-card">
@@ -87,6 +94,34 @@
     <p class="muted">Finished days can hold a photo and a comment from your kid. Ideas your kid liked rank higher next time.</p>
   </section>
 </main>
+
+<div class="signin" id="signin" hidden>
+  <div class="card signin-card stack">
+    <h2 class="h2">Elf on the Shelf</h2>
+    <p class="muted">Sign in to see your shelf, ideas and elf calendar on any device.</p>
+    <div id="gsi-button"></div>
+    <p class="muted" id="signin-msg" role="status"></p>
+  </div>
+</div>
+
+<dialog id="recap" class="recap">
+  <div class="stack">
+    <div class="section-head">
+      <div>
+        <h2 class="h2 dark" id="recap-title">Month recap</h2>
+        <div class="muted" id="recap-meta"></div>
+      </div>
+      <div class="inline no-print">
+        <button class="ghost" id="recap-prev" type="button" aria-label="Previous month">‹ Prev</button>
+        <button class="ghost" id="recap-next" type="button" aria-label="Next month">Next ›</button>
+        <button class="btn sm" id="recap-download" type="button">Download picture</button>
+        <button class="btn sm" id="recap-print" type="button">Print or save PDF</button>
+        <form method="dialog"><button class="ghost">Close</button></form>
+      </div>
+    </div>
+    <div class="recap-scroll"><div class="recap-grid" id="recap-grid"></div></div>
+  </div>
+</dialog>
 
 <dialog id="picker">
   <form method="dialog" class="stack">
