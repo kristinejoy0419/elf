@@ -7,10 +7,17 @@ const path = require("path");
 function loadEnv(file) {
   let text;
   try { text = fs.readFileSync(file, "utf8"); } catch (e) { return; }
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (!m || process.env[m[1]] !== undefined) continue;
-    process.env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  const fromFile = new Set();
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m) continue;
+    const value = m[2].replace(/^(["'])(.*)\1$/, "$2");
+    // Real environment variables win. Within .env, a filled-in line wins over an empty one,
+    // so a leftover blank "KEY=" copied from .env.example doesn't hide the real key.
+    const real = process.env[m[1]] !== undefined && !fromFile.has(m[1]);
+    if (real || (fromFile.has(m[1]) && (!value || process.env[m[1]]))) continue;
+    process.env[m[1]] = value;
+    fromFile.add(m[1]);
   }
 }
 loadEnv(path.join(__dirname, ".env"));
