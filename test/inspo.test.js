@@ -42,3 +42,15 @@ test("checkStorage says why Supabase refused, without the key", async () => {
   assert.ok(!r.reason.includes("abc123"));
   assert.deepStrictEqual(calls, ["POST /object/elf-inspo/_check/ping.jpg", "POST /bucket"]);
 });
+
+test("a brief Supabase 5xx is retried, and an HTML error page becomes a short reason", async () => {
+  const { addInspo } = require("../server/inspo");
+  const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SECRET_KEY: "k" };
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 1, 2, 3]).toString("base64");
+  const html = "<!DOCTYPE html><html><head><title>x.supabase.co | 520: Web server is returning an unknown error</title></head></html>";
+  let n = 0;
+  const flaky = async () => (++n === 1 ? { ok: false, status: 520, text: async () => html } : { ok: true, status: 200 });
+  assert.match(await addInspo({ sub: "a" }, jpeg, 0, { env, fetchImpl: flaky }), /^[a-f0-9]{16}$/);
+  const down = async () => ({ ok: false, status: 520, text: async () => html });
+  await assert.rejects(addInspo({ sub: "a" }, jpeg, 0, { env, fetchImpl: down }), (e) => /520: Web server/.test(e.reason) && !/DOCTYPE/.test(e.reason));
+});

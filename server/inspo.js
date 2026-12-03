@@ -50,6 +50,7 @@ async function reasonOf(res) {
   const text = await res.text().catch(() => "");
   let msg = text;
   try { const j = JSON.parse(text); msg = [j.error, j.message].filter(Boolean).join(": "); } catch (e) { /* plain text */ }
+  if (/^\s*</.test(msg)) msg = (/<title>([^<]*)<\/title>/i.exec(msg) || [, "an error page"])[1].trim(); // Cloudflare's HTML page
   return String(msg || "").replace(/sb_[a-z]+_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+/g, "[key]").slice(0, 200);
 }
 async function putObject(db, objPath, buf, fetchImpl) {
@@ -57,6 +58,11 @@ async function putObject(db, objPath, buf, fetchImpl) {
     method: "POST", headers: Object.assign({ "Content-Type": "image/jpeg", "x-upsert": "true" }, db.headers), body: buf
   });
   let res = await put();
+  // Supabase (behind Cloudflare) sometimes answers 5xx for a moment; wait and try twice more.
+  for (let i = 0; i < 2 && res.status >= 500; i++) {
+    await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+    res = await put();
+  }
   let reason = res.ok ? "" : await reasonOf(res);
   if (!res.ok && /bucket/i.test(reason)) {
     // First screenshot ever: make the private bucket, then try again.
@@ -77,6 +83,10 @@ async function checkStorage({ env = process.env, fetchImpl = globalThis.fetch } 
   if (!db) return { ok: true, where: "files" };
   try {
     await putObject(db, "_check/ping.jpg", TEST_JPEG, fetchImpl);
+    // Also a screenshot-sized one, since small and large uploads can fail differently.
+    try { await putObject(db, "_check/big.jpg", Buffer.concat([TEST_JPEG, crypto.randomBytes(400 * 1024)]), fetchImpl); }
+    catch (e) { return { ok: false, step: "save-big", reason: e.reason || String(e.message).slice(0, 200) }; }
+    await fetchImpl(db.base + "/object/" + BUCKET + "/_check/big.jpg", { method: "DELETE", headers: db.headers }).catch(() => {});
     const got = await fetchImpl(db.base + "/object/" + BUCKET + "/_check/ping.jpg", { headers: db.headers });
     if (!got.ok) return { ok: false, step: "read", reason: got.status + " " + (await reasonOf(got)) };
     await fetchImpl(db.base + "/object/" + BUCKET + "/_check/ping.jpg", { method: "DELETE", headers: db.headers });
