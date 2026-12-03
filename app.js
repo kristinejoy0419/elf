@@ -384,10 +384,11 @@
         el("span", { class: "tag" }, idea.source),
         el("span", { class: "tag" }, "Uses: " + idea.uses.join(", ")),
         ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
+      idea.steps && idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
       el("div", { class: "muted" }, "Uses " + idea.uses.length + " of your items · " + idea.author),
       el("div", { class: "actions" },
         el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule"),
-        el("a", { class: "ghost", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Source")));
+        el("a", { class: "ghost", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, idea.source === "Another mom" ? "Photo" : "Source")));
   }
 
   function renderIdeas() {
@@ -535,7 +536,7 @@
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
       el("div", { class: "chips" },
         it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
-      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
+      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, idea.source === "Another mom" ? "Open photo" : "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
       it.done
         ? el("button", { class: "ghost", type: "button", onclick: () => editDay(key, idx) }, "Edit photo or reaction")
         : el("div", { class: "photo-btn" },
@@ -711,6 +712,10 @@
       el("div", { class: "chips" }, el("span", { class: "tag mine-tag" }, "Your inspo")),
       el("input", { class: "field inspo-note", value: it.note || "", placeholder: "Add a note", "aria-label": "Note",
         onchange: (e) => { it.note = e.target.value.trim().slice(0, 200); save(); } }),
+      el("label", { class: "share-off" },
+        el("input", { type: "checkbox", checked: it.shared === false, onchange: (e) => setSharing(it, !e.target.checked, e.target) }),
+        "Turn off sharing with other moms"),
+      it.shareNote ? el("div", { class: "muted small" }, it.shareNote) : null,
       el("div", { class: "actions" },
         el("button", { class: "btn sm", type: "button", onclick: () => pickDay(inspoIdea(it)) }, "Schedule"),
         el("button", { class: "ghost", type: "button", onclick: () => removeInspo(it) }, "Delete"))));
@@ -743,6 +748,24 @@
     }
     save(); renderIdeas(); renderWeek();
   }
+  // Saved inspo is shared with other moms unless turned off. The app checks each one shows a single elf setup first.
+  async function setSharing(it, on, box) {
+    if (box) box.disabled = true;
+    try {
+      const res = await fetch("/api/inspo/" + it.id + "/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ share: on }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error();
+      it.shared = on;
+      it.shareNote = !on || data.shared ? "" : data.reason === "ai-down" ? "Couldn't check it for sharing just now. Try again later." : "Not shared: it doesn't look like one elf setup.";
+    } catch (e) {
+      it.shareNote = "Couldn't change sharing. Try again.";
+    }
+    save(); renderIdeas();
+  }
+  // Screenshots saved before sharing existed join the pool once, unless turned off.
+  function shareOlderInspo() {
+    for (const it of state.inspo || []) if (it.shared === undefined) setSharing(it, true);
+  }
   async function addInspo(files) {
     let added = 0;
     for (const [n, file] of files.entries()) {
@@ -754,7 +777,7 @@
         if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again."); return; }
-        state.inspo.push({ id: data.id, note: "", at: Date.now() });
+        state.inspo.push({ id: data.id, note: "", at: Date.now(), shared: true });
         added++;
         save(); renderIdeas();
       } catch (e) {
@@ -987,6 +1010,7 @@
     renderAccount();
     renderAll();
     if (state.generated) loadFeed();
+    shareOlderInspo();
   }
   async function signOut() {
     clearTimeout(saveTimer);

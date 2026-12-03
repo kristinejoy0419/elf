@@ -19,7 +19,8 @@ function storage(env) {
   if (!env.SUPABASE_URL || !key) return null;
   return { base: env.SUPABASE_URL.replace(/\/+$/, "") + "/storage/v1", headers: { apikey: key, Authorization: "Bearer " + key } };
 }
-const objectPath = (user, id) => userKey(user) + "/" + id + ".jpg";
+const objectPath = (user, id) => keyPath(userKey(user), id);
+const keyPath = (key, id) => key + "/" + id + ".jpg";
 
 // Takes a data:image/jpeg URL from the browser. Returns the new picture's id.
 async function addInspo(user, dataUrl, count, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -53,13 +54,17 @@ async function addInspo(user, dataUrl, count, { env = process.env, fetchImpl = g
   return id;
 }
 
-async function getInspo(user, id, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  if (!ID_RE.test(String(id))) return null;
+async function getInspo(user, id, opts) {
+  return getByKey(userKey(user), id, opts);
+}
+// By hashed account key, for pictures someone shared.
+async function getByKey(key, id, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  if (!ID_RE.test(String(id)) || !/^[a-f0-9]{32}$/.test(String(key))) return null;
   const db = storage(env);
   if (!db) {
-    try { return fs.readFileSync(path.join(dir(), userKey(user), id + ".jpg")); } catch (e) { return null; }
+    try { return fs.readFileSync(path.join(dir(), key, id + ".jpg")); } catch (e) { return null; }
   }
-  const res = await fetchImpl(db.base + "/object/" + BUCKET + "/" + objectPath(user, id), { headers: db.headers });
+  const res = await fetchImpl(db.base + "/object/" + BUCKET + "/" + keyPath(key, id), { headers: db.headers });
   return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
 }
 
@@ -73,4 +78,4 @@ async function deleteInspo(user, id, { env = process.env, fetchImpl = globalThis
   await fetchImpl(db.base + "/object/" + BUCKET + "/" + objectPath(user, id), { method: "DELETE", headers: db.headers });
 }
 
-module.exports = { addInspo, getInspo, deleteInspo, MAX_PER_PERSON };
+module.exports = { addInspo, getInspo, getByKey, deleteInspo, MAX_PER_PERSON };
