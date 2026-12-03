@@ -226,3 +226,10 @@ test("printables, templates, coloring pages and kids' crafts are left out", () =
   for (const t of ["Free Printable Elf on the Shelf Props (2026) | Kids Crafts, DIYs, Parties", "Elf on the Shelf Coloring Book Idea | Kids Activities Blog",
     "Elf On The Shelf Photo Craft For Kids [Free Template]", "Pin on Elf on the shelf"]) assert.ok(isRoundup(t, "https://x.com/a"), t);
 });
+
+test("haveAll: an idea needs every item, apart from paper, pens and scissors", () => {
+  const { haveAll } = require("../server/feed");
+  assert.ok(haveAll(["string", "toy car", "paper"], ["String or yarn", "Toy cars"]));
+  assert.ok(!haveAll(["string", "tortilla"], ["String or yarn", "Toy cars"]));
+  assert.ok(!haveAll(["toilet paper"], ["Books"]), "toilet paper is a prop, not plain paper");
+});

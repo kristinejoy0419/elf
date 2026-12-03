@@ -189,3 +189,8 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .close-x { position: sticky; top: 0; align-self: flex-end; float: right; margin: -8px -8px -28px 8px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1px rgba(0,0,0,.1); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; z-index: 2; }
 .close-x:hover { background: #efe6d6; }
 #picker-title { padding-right: 40px; }
+/* X to delete an idea, upper right of its card */
+.idea { position: relative; }
+.card-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 0 0 1px rgba(0,0,0,.12); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
+.card-x:hover { background: #efe6d6; }
+.idea h3 { padding-right: 30px; }

@@ -123,17 +123,18 @@ async function find(pid, opts = {}) {
 }
 
 // Shared inspo that uses at least one of these props, from other people, as feed ideas.
-async function matching(props, user, { limit = 4, matches, ...opts } = {}) {
+// Only ones you have everything for.
+async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = {}) {
   if (!props.length) return [];
   const me = user ? userKey(user) : null;
-  const picked = (await load(opts)).filter((x) => x.owner !== me).map((x) => {
+  const picked = (await load(opts)).filter((x) => x.owner !== me && haveAll(x.needs, props)).map((x) => {
     const text = x.needs.join(" ") + " " + x.title.toLowerCase();
     return { x, uses: props.filter((p) => matches(text, p)) };
-  }).filter((m) => m.uses.length);
+  });
   for (let i = picked.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [picked[i], picked[j]] = [picked[j], picked[i]]; }
   return picked.slice(0, limit).map(({ x, uses }) => ({
     id: "shared-" + x.pid, source: "Another mom", title: x.title, url: "/api/shared/" + x.pid,
-    thumbnail: "/api/shared/" + x.pid, author: "From another mom", uses, tags: x.tags, steps: x.steps
+    thumbnail: "/api/shared/" + x.pid, author: "From another mom", uses, needs: x.needs, tags: x.tags, steps: x.steps
   }));
 }
 
