@@ -168,7 +168,9 @@ main > section > .section-head .h2 { color: #fff; }
 /* Calendar button shows just the calendar. */
 body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .preview-bar { display: none; }
 
-/* The 25 days are one sideways reel on every screen. */
-.week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 170px; }
-.week-card { scroll-snap-type: x proximity; }
-.day { scroll-snap-align: start; border-bottom: 0; }
+/* On phones the 25 days are one sideways reel you swipe through; computers show the calendar grid. */
+@media (max-width: 640px) {
+  .week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 160px; }
+  .week-card { scroll-snap-type: x proximity; }
+  .day { scroll-snap-align: start; border-bottom: 0; }
+}
