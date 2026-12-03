@@ -21,6 +21,8 @@
     shownAI: [], // titles of AI ideas already suggested, so AI comes up with different ones
     round: 0, // how many times Generate was pressed; varies the web searches
     inspo: [], // saved screenshots: { id, note, at }; the pictures live on the server
+    hidden: [], // ideas you deleted with the X, so they never come back
+    hiddenTitles: [], // their titles too, so the same idea from another place or a new AI answer stays gone
   };
 
   // Where your data lives: this browser, or your account on the app's server once you sign in.
@@ -167,7 +169,7 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
+      .filter((r) => !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -292,7 +294,7 @@
     return {
       props: state.props, interests: state.picked, note: state.note, history,
       custom: state.custom.map((c) => ({ title: c.title, needs: c.needs })),
-      shown: (state.shownAI || []).concat(state.ai.map((i) => i.title))
+      shown: (state.shownAI || []).concat(state.ai.map((i) => i.title), state.hiddenTitles || [])
     };
   }
   async function askAI() {
@@ -332,10 +334,10 @@
   function rankedAI() {
     const avoid = dislikes();
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t)) && i.needs.every(hasProp)).map((idea) => ({ idea }));
+    return state.ai.filter((i) => !used.has(i.id) && !isHidden(i) && !i.tags.some((t) => avoid.includes(t)) && i.needs.every(hasProp)).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
-    return el("article", { class: "idea ai" },
+    return el("article", { class: "idea ai" }, hideIdea(idea),
       el("h3", {}, idea.title),
       el("div", { class: "chips" },
         el("span", { class: "tag ai-tag" }, "AI idea"),
@@ -353,7 +355,7 @@
     const liked = likedTags();
     const interests = interestWords();
     return feed.ideas
-      .filter((i) => !avoid.some((a) => i.title.toLowerCase().includes(a)) && (i.needs || []).every(hasProp))
+      .filter((i) => !isHidden(i) && !avoid.some((a) => i.title.toLowerCase().includes(a)) && (i.needs || []).every(hasProp))
       .map((idea) => {
         let score = idea.uses.length * 2;
         for (const t of idea.tags) { if (interests.includes(t)) score += 3; score += liked[t] || 0; }
@@ -376,8 +378,30 @@
     return off.join(" · ");
   }
 
+  // The X in an idea card's upper right. Deleted ideas stay gone for you; Undo brings back the last one.
+  let lastHidden = null;
+  function deleteX(onclick, label) {
+    return el("button", { class: "card-x", type: "button", "aria-label": label || "Delete this idea", title: label || "Delete this idea", onclick }, "×");
+  }
+  function hideIdea(idea) {
+    return deleteX(() => {
+      if (!state.hidden.includes(idea.id)) state.hidden.push(idea.id);
+      const t = idea.title.trim().toLowerCase();
+      if (t && !state.hiddenTitles.includes(t)) state.hiddenTitles.push(t);
+      lastHidden = idea;
+      save(); renderIdeas();
+    });
+  }
+  function undoHide() {
+    state.hidden = state.hidden.filter((id) => id !== lastHidden.id);
+    state.hiddenTitles = state.hiddenTitles.filter((t) => t !== lastHidden.title.trim().toLowerCase());
+    lastHidden = null;
+    save(); renderIdeas();
+  }
+  const isHidden = (idea) => (state.hidden || []).includes(idea.id) || (state.hiddenTitles || []).includes(String(idea.title || "").trim().toLowerCase());
+
   function renderWebIdea(idea) {
-    return el("article", { class: "idea" },
+    return el("article", { class: "idea" }, hideIdea(idea),
       idea.thumbnail
         ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
             onerror: (e) => e.target.replaceWith(el("div", { class: "shot" }, idea.source + " post")) })
@@ -413,6 +437,7 @@
       (counts.join(" + ") || "No ideas") + " matched to your " + n + " item" + (n === 1 ? "" : "s"),
       feedNote(), aiNote()
     ].filter(Boolean).join(" · ");
+    if (lastHidden) $("#ideas-meta").append(" · Idea deleted. ", el("button", { class: "linkish", type: "button", onclick: undoHide }, "Undo"));
     if (!ranked.length && !web.length && !ai.length) {
       list.replaceChildren(...inspoTiles(), el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube, Pinterest and blogs…" :
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
@@ -456,7 +481,7 @@
   }
 
   function renderBuiltIn({ idea, have }) {
-    return el("article", { class: "idea" },
+    return el("article", { class: "idea" }, hideIdea(idea),
         idea.image ? el("img", { class: "shot", src: idea.image, alt: "", loading: "lazy" }) : null,
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
@@ -715,6 +740,7 @@
       } }, cameraIcon(), "Upload screenshots"),
       el("div", { class: "muted", id: "inspo-msg", role: "status" }, inspoMsg));
     const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item" },
+      deleteX(() => removeInspo(it), "Delete this inspo"),
       el("a", { href: "/api/inspo/" + it.id, target: "_blank", rel: "noopener" },
         el("img", { class: "inspo-shot", src: "/api/inspo/" + it.id, alt: it.note || "Your inspo screenshot", loading: "lazy" })),
       el("div", { class: "chips" }, el("span", { class: "tag mine-tag" }, "Your inspo")),
@@ -725,8 +751,7 @@
         "Turn off sharing with other moms"),
       it.shareNote ? el("div", { class: "muted small" }, it.shareNote) : null,
       el("div", { class: "actions" },
-        el("button", { class: "btn sm", type: "button", onclick: () => pickDay(inspoIdea(it)) }, "Schedule"),
-        el("button", { class: "ghost", type: "button", onclick: () => removeInspo(it) }, "Delete"))));
+        el("button", { class: "btn sm", type: "button", onclick: () => pickDay(inspoIdea(it)) }, "Schedule"))));
     return [add, ...saved];
   }
   let inspoMsg = "";
