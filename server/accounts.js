@@ -116,9 +116,23 @@ async function loadState(user, { env = process.env, fetchImpl = globalThis.fetch
     try { return JSON.parse(fs.readFileSync(fileFor(user), "utf8")); } catch (e) { return null; }
   }
   const res = await fetchImpl(db.base + "?id=eq." + userKey(user) + "&select=state", { headers: db.headers });
-  if (!res.ok) throw new Error("Supabase answered " + res.status + " when loading");
+  if (!res.ok) throw Object.assign(new Error("Supabase answered " + res.status + " when loading"), { reason: res.status + " " + (await Promise.resolve(res.text ? res.text() : "").catch(() => "")).replace(/sb_[a-z]+_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+/g, "[key]").slice(0, 160) });
   const rows = await res.json();
   return rows.length ? rows[0].state : null;
+}
+
+// A quick check that planners can be read, with Supabase's reason when they can't (never the key).
+async function checkPlanner({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const db = supabase(env);
+  if (!db) return { ok: true, where: "files" };
+  try {
+    const res = await fetchImpl(db.base + "?select=id&limit=1", { headers: db.headers });
+    if (res.ok) return { ok: true };
+    const text = await res.text().catch(() => "");
+    return { ok: false, reason: (res.status + " " + text.replace(/sb_[a-z]+_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+/g, "[key]")).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, reason: String(e.message).slice(0, 200) };
+  }
 }
 
 async function saveState(user, state, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -136,7 +150,7 @@ async function saveState(user, state, { env = process.env, fetchImpl = globalThi
     headers: Object.assign({ Prefer: "resolution=merge-duplicates,return=minimal" }, db.headers),
     body: JSON.stringify({ id: userKey(user), state, updated_at: new Date().toISOString() })
   });
-  if (!res.ok) throw new Error("Supabase answered " + res.status + " when saving");
+  if (!res.ok) throw Object.assign(new Error("Supabase answered " + res.status + " when saving"), { reason: res.status + " " + (await Promise.resolve(res.text ? res.text() : "").catch(() => "")).replace(/sb_[a-z]+_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+/g, "[key]").slice(0, 160) });
 }
 
-module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, storageName, userKey, supabaseOrigin };
+module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, storageName, userKey, supabaseOrigin, checkPlanner };
