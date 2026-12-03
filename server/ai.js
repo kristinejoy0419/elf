@@ -75,6 +75,16 @@ function geminiKey(env = process.env) {
 // ask Google which Flash models the key can use and try the newest one. Errors carry
 // Google's own reason (never the key), so the app and the logs can say what went wrong.
 let workingModel = null;
+async function flashModels(key, fetchImpl) {
+  const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+  if (!res.ok) return [];
+  const names = ((await res.json()).models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map((m) => String(m.name).replace(/^models\//, ""))
+    .filter((n) => /flash/.test(n) && !/image|tts|audio|live|embed|thinking|exp|preview/.test(n));
+  // Lite models first (more free capacity), then newest.
+  return names.sort((a, b) => (/lite/.test(b) - /lite/.test(a)) || b.localeCompare(a, undefined, { numeric: true }));
+}
 async function pickModel(key, fetchImpl) {
   const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
   if (!res.ok) return null;
@@ -121,6 +131,15 @@ async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetc
   if ((res.status === 404 || res.status === 400) && !env.GEMINI_MODEL) {
     const other = await pickModel(key, fetchImpl).catch(() => null);
     if (other && other !== model) { model = other; res = await tryModel(model); }
+  }
+  // Google sometimes says a model is overloaded (503) or out of free quota (429). Try other
+  // Flash models before giving up, since each has its own capacity and free-tier limits.
+  if ([429, 500, 503].includes(res.status)) {
+    const others = (await flashModels(key, fetchImpl).catch(() => [])).filter((n) => n !== model).slice(0, 3);
+    for (const other of others) {
+      const r = await tryModel(other);
+      if (r.ok) { model = other; res = r; break; }
+    }
   }
   if (!res.ok) {
     let reason = "";
