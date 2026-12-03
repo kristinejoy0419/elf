@@ -147,7 +147,7 @@ async function api(req, res, url) {
   // Ideas work for visitors trying the app before they sign in. Web results are cached, and
   // AI requests from visitors are capped per address so the free Gemini quota lasts.
   if (route === "GET /api/ideas") {
-    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
+    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) }, { round: url.searchParams.get("round") });
     return json(res, 200, result);
   }
   // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).

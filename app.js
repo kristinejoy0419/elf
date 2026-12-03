@@ -17,6 +17,9 @@
     saved: {}, // web ideas that were scheduled, by id, so the calendar can show them later
     custom: [], // setups you came up with yourself (+ Add idea › Your own idea)
     ai: [], // the latest AI suggestions, kept so you can schedule them later
+    seen: [], // ideas already shown at the top of the list, so the next Generate puts new ones first
+    shownAI: [], // titles of AI ideas already suggested, so AI comes up with different ones
+    round: 0, // how many times Generate was pressed; varies the web searches
     difficulty: "any" // any | easy | medium | hard
   };
 
@@ -231,7 +234,7 @@
   async function loadFeed() {
     feed = { status: "loading", ideas: [], sources: null };
     renderIdeas();
-    const q = new URLSearchParams({ props: state.props.join("|"), tags: state.picked.join("|") });
+    const q = new URLSearchParams({ props: state.props.join("|"), tags: state.picked.join("|"), round: String(state.round || 0) });
     try {
       const res = await fetch("/api/ideas?" + q);
       if (!res.ok) throw new Error("status " + res.status);
@@ -295,7 +298,8 @@
     }
     return {
       props: state.props, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
-      custom: state.custom.map((c) => ({ title: c.title, needs: c.needs }))
+      custom: state.custom.map((c) => ({ title: c.title, needs: c.needs })),
+      shown: (state.shownAI || []).concat(state.ai.map((i) => i.title))
     };
   }
   async function askAI() {
@@ -310,6 +314,7 @@
       // Keep ideas already on the calendar, swap in the fresh batch.
       const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
       state.ai = state.ai.filter((i) => used.has(i.id)).concat(data.ideas || []);
+      state.shownAI = (state.shownAI || []).concat((data.ideas || []).map((i) => i.title)).slice(-60);
       aiStatus = "idle";
       save();
     } catch (e) {
@@ -419,8 +424,41 @@
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
-    list.replaceChildren(...ai.map(({ idea }) => renderAIIdea(idea)), ...web.map(({ idea }) => renderWebIdea(idea)), ...ranked.map(({ idea, have }) =>
-      el("article", { class: "idea" },
+    const order = mixIdeas([
+      ...ai.map((r, i) => ({ kind: "ai", r, main: mainProp(r.idea.needs), source: "AI", score: 30 - i })),
+      ...web.map((r, i) => ({ kind: "web", r, main: mainProp(r.idea.uses), source: r.idea.source, score: 20 + r.score - i * 0.5 })),
+      ...ranked.map((r, i) => ({ kind: "built", r, main: mainProp(r.have), source: "Built-in", score: 15 + r.score - i * 0.5 }))
+    ]);
+    lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
+    list.replaceChildren(...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
+  }
+
+  // Mix the list so neighbors use different props and come from different places, put ideas
+  // you were already shown behind new ones, and shuffle a little so each Generate looks fresh.
+  let lastShown = [];
+  function mainProp(items) { return ((items || [])[0] || "").toLowerCase(); }
+  function seeded(n) { const x = Math.sin(n * 9301 + 49297) * 233280; return x - Math.floor(x); }
+  function mixIdeas(items) {
+    const seen = new Set(state.seen || []);
+    const round = state.round || 0;
+    const pool = items.map((x, i) => Object.assign(x, {
+      rank: x.score + seeded(round * 1000 + i) * 12 - (seen.has(x.r.idea.id) ? 100 : 0)
+    })).sort((a, b) => b.rank - a.rank);
+    const out = [];
+    while (pool.length) {
+      const recent = out.slice(-2);
+      const differs = (x) => !recent.some((y) => (x.main && y.main === x.main)) && (!recent.length || recent[recent.length - 1].source !== x.source);
+      const loose = (x) => !recent.some((y) => (x.main && y.main === x.main));
+      let i = pool.findIndex(differs);
+      if (i < 0) i = pool.findIndex(loose);
+      if (i < 0) i = 0;
+      out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  }
+
+  function renderBuiltIn({ idea, have }) {
+    return el("article", { class: "idea" },
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
           el("span", { class: "tag" + (idea.mine ? " mine-tag" : "") }, idea.mine ? "Your idea" : "Elf planner"),
@@ -429,7 +467,7 @@
         idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
         el("div", { class: "muted" }, idea.minutes ? "About " + idea.minutes + " minutes" : ""),
         el("div", { class: "actions" },
-          el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")))));
+          el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")));
   }
 
   function renderWeek() {
@@ -596,6 +634,8 @@
     $("#fill").addEventListener("click", fillCalendar);
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
+      state.seen = (state.seen || []).concat(lastShown).slice(-200);
+      state.round = (state.round || 0) + 1;
       state.generated = true; $("#fill").hidden = false; save(); loadFeed();
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });

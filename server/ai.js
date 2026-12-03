@@ -29,6 +29,11 @@ function buildPrompt(profile) {
     "Setups the parent came up with themselves (their taste):",
     own,
     "",
+    "Ideas they've already been shown. Do NOT repeat these or anything close to them; come up with fresh ones:",
+    ((profile.shown || []).slice(-60).map((t) => "- " + clip(t, 120)).join("\n") || "- none yet"),
+    "",
+    "Mix it up: each setup should center on a different one of their props, so no two lean on the same item.",
+    "",
     "Suggest 4 NEW setups, different from the ones above. Lean toward what the kid reacted well to,",
     "and away from anything the notes say to avoid. Each must use only the listed props plus common",
     "household items (paper, tape, string, scissors). Keep them safe for young kids, and match the difficulty wanted.",
@@ -165,7 +170,7 @@ async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis
   }
   const data = await callGemini({
     contents: [{ role: "user", parts: [{ text: buildPrompt(profile) }] }],
-    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.9 }
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 1.1 }
   }, { env, fetchImpl });
   const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
   let items;
