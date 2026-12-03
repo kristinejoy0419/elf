@@ -167,3 +167,10 @@ main > section > .section-head .h2 { color: #fff; }
 .day-btn { width: 100%; min-height: 76px; justify-content: center; text-align: center; line-height: 1.25; }
 /* Calendar button shows just the calendar. */
 body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .preview-bar { display: none; }
+
+/* On phones the 25 days are one sideways reel you swipe through. */
+@media (max-width: 640px) {
+  .week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 160px; }
+  .week-card { scroll-snap-type: x proximity; }
+  .day { scroll-snap-align: start; border-bottom: 0; }
+}
