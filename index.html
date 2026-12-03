@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elf on the Shelf</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#14372a">
+<meta name="apple-mobile-web-app-title" content="Elf">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -36,10 +42,13 @@
     <div id="gsi-preview"></div>
   </div>
 
-  <section class="card stack" id="shelf">
-    <div>
+  <section class="stack" id="shelf">
+    <div class="section-head">
       <h2 class="h2">1. What do you have handy?</h2>
-      <p class="muted">Add props and materials. The generator only suggests ideas you can actually build.</p>
+    </div>
+    <div class="card stack">
+    <div>
+      <p class="muted">Tap what you have at home, then add anything else. Ideas only use what you have, and it's saved to your account when you're signed in.</p>
     </div>
     <div class="chips" id="props"></div>
 
@@ -59,7 +68,7 @@
     <form class="row" id="prop-form">
       <div class="col grow">
         <label for="prop" class="label">Add a prop or material</label>
-        <input id="prop" class="field" placeholder="e.g. brass bookends, linen scraps">
+        <input id="prop" class="field" placeholder="e.g. pipe cleaners, Play-Doh">
       </div>
       <div class="col">
         <label for="shelf-type" class="label">Shelf</label>
@@ -72,6 +81,7 @@
       <button class="ghost" type="submit">Add prop</button>
       <button class="btn" type="button" id="generate">Generate ideas</button>
     </form>
+    </div>
   </section>
 
   <section class="stack" id="ideas">
