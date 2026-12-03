@@ -24,9 +24,10 @@ loadEnv(path.join(__dirname, ".env"));
 // Render puts secret files in /etc/secrets. Read every one, whatever it's named.
 try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("/etc/secrets", f)); } catch (e) { /* not on Render */ }
 
-const { findIdeas } = require("./server/feed");
+const { findIdeas, matches } = require("./server/feed");
 const accounts = require("./server/accounts");
 const inspo = require("./server/inspo");
+const pool = require("./server/pool");
 const { suggestIdeas, geminiKey, callGemini } = require("./server/ai");
 let aiStatusCache = null;
 
@@ -148,8 +149,22 @@ async function api(req, res, url) {
   // Ideas work for visitors trying the app before they sign in. Web results are cached, and
   // AI requests from visitors are capped per address so the free Gemini quota lasts.
   if (route === "GET /api/ideas") {
-    const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) }, { round: url.searchParams.get("round") });
+    const props = list(url.searchParams.get("props"));
+    const result = await findIdeas({ props, tags: list(url.searchParams.get("tags")) }, { round: url.searchParams.get("round") });
+    // Add a few screenshots other moms saved that use these props.
+    try {
+      const shared = await pool.matching(props, user, { matches });
+      result.ideas = shared.concat(result.ideas || []);
+    } catch (e) { console.warn("Shared inspo:", e.message); }
     return json(res, 200, result);
+  }
+  // A picture someone shared. Anyone who can see the idea can see its picture, but not whose it is.
+  const sharedPic = url.pathname.match(/^\/api\/shared\/([a-f0-9]{16})$/);
+  if (sharedPic && req.method === "GET") {
+    const item = await pool.find(sharedPic[1]);
+    const buf = item && await inspo.getByKey(item.owner, item.id);
+    if (!buf) return json(res, 404, { error: "Not found" });
+    return send(res, 200, "image/jpeg", buf, { "Cache-Control": "public, max-age=86400" });
   }
   // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).
   // The answer is kept for 10 minutes so this can't be used to burn the quota.
@@ -181,18 +196,30 @@ async function api(req, res, url) {
   if (loginOn() && !user) return json(res, 401, { error: "Please sign in" });
 
   // Inspo screenshots, kept per person outside the planner.
-  const insp = url.pathname.match(/^\/api\/inspo\/([a-f0-9]{16})$/);
+  const insp = url.pathname.match(/^\/api\/inspo\/([a-f0-9]{16})(\/share)?$/);
   if (route === "POST /api/inspo" || insp) {
     if (!user) return json(res, 401, { error: "Please sign in" });
     if (route === "POST /api/inspo") {
       const body = await readJSON(req, 1024 * 1024);
       const saved = (await accounts.loadState(user)) || {};
+      let id;
       try {
-        return json(res, 200, { id: await inspo.addInspo(user, body && body.image, (saved.inspo || []).length) });
+        id = await inspo.addInspo(user, body && body.image, (saved.inspo || []).length);
       } catch (e) {
         if (e.status) return json(res, e.status, { error: e.code });
         throw e;
       }
+      // Shared with other moms unless turned off. Checking it takes Gemini a few seconds, so don't wait.
+      if (body.share !== false) inspo.getInspo(user, id).then((buf) => buf && pool.share(user, id, buf)).catch((e) => console.warn("Sharing inspo:", e.message));
+      return json(res, 200, { id });
+    }
+    if (insp[2]) {
+      if (req.method !== "POST") return json(res, 405, { error: "POST only" });
+      const body = (await readJSON(req, 1000)) || {};
+      if (body.share === false) { await pool.unshare(user, insp[1]); return json(res, 200, { shared: false }); }
+      const buf = await inspo.getInspo(user, insp[1]);
+      if (!buf) return json(res, 404, { error: "Not found" });
+      return json(res, 200, await pool.share(user, insp[1], buf));
     }
     if (req.method === "GET") {
       const buf = await inspo.getInspo(user, insp[1]);
@@ -201,6 +228,7 @@ async function api(req, res, url) {
     }
     if (req.method === "DELETE") {
       await inspo.deleteInspo(user, insp[1]);
+      await pool.unshare(user, insp[1]).catch((e) => console.warn("Unsharing inspo:", e.message));
       return json(res, 200, { ok: true });
     }
   }

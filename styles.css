@@ -183,3 +183,5 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 /* Editing a finished day */
 .edit-photo img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #F3EDE0; display: block; }
 .recap-cell.editable { cursor: pointer; font: inherit; text-align: inherit; color: inherit; }
+.share-off { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--muted, #6b6257); cursor: pointer; }
+.share-off input { width: 16px; height: 16px; accent-color: #8a3b12; }

@@ -313,4 +313,4 @@ function clearCache() {
   redditToken = null;
 }
 
-module.exports = { findIdeas, clearCache, propKeys, metaImage, isRoundup, decodeEntities };
+module.exports = { findIdeas, clearCache, propKeys, matches, metaImage, isRoundup, decodeEntities };
