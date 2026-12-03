@@ -439,7 +439,7 @@
       return el("div", { class: "day" + (day.key === today ? " today" : "") },
         el("div", { class: "day-head" }, el("span", {}, day.name), el("span", { class: "muted" }, String(day.date.getDate()))),
         ...items.map((it, idx) => renderScheduled(day.key, it, idx)),
-        el("button", { class: "ghost", type: "button", style: "align-self:flex-start",
+        el("button", { class: "ghost day-btn", type: "button",
           onclick: () => pickIdea(day) }, "+ Add idea"),
         items.length ? null : el("div", { class: "photo-btn" },
           el("input", { id: "photo-day-" + day.key, class: "sr-only", type: "file", accept: "image/*",
@@ -447,7 +447,7 @@
               (state.schedule[day.key] = state.schedule[day.key] || []).push({ id: PHOTO_ONLY.id, done: true, comment: "", photo });
               save(); renderWeek();
             }) }),
-          el("label", { class: "ghost upload", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")));
+          el("label", { class: "ghost upload day-btn", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")));
     }));
   }
 
@@ -609,6 +609,14 @@
     $("#prev").addEventListener("click", () => { state.weekOffset--; save(); renderWeek(); });
     $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
+
+  // The calendar box is as tall as the Ideas box above it.
+  function matchBoxes() {
+    const ideas = $(".ideas-card"), week = $(".week-card");
+    if (!ideas || !week || !ideas.offsetHeight) return; // Ideas hidden (calendar-only view): keep the last height
+    week.style.minHeight = ideas.offsetHeight + "px";
+  }
+  if ("ResizeObserver" in window) new ResizeObserver(matchBoxes).observe($(".ideas-card"));
 
   function renderAll() { renderProps(); renderTags(); renderLevels(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
