@@ -94,10 +94,13 @@
   }
   const norm = (s) => s.toLowerCase().trim().replace(/s$/, "").replace(/e$/, "");
   // Paper, a pen and scissors are in every home, so ideas can use them without you listing them.
-  const BASICS = ["paper", "pen", "pencil", "marker", "scissors", "note", "sign"];
+  const BASICS = ["paper", "pen", "pencil", "scissors", "note", "sign"];
+  // "Craft supplies" covers the usual craft-drawer things.
+  const CRAFT = ["googly eye", "pipe cleaner", "pom pom", "popsicle stick", "paint", "glitter", "glue", "felt", "ribbon", "construction paper", "craft stick", "stickers"];
   function hasProp(need) {
     const n = norm(need);
     if (BASICS.some((b) => norm(b) === n)) return true; // exact, so "toilet paper" still counts as a prop
+    if (state.props.some((p) => /craft/i.test(p)) && CRAFT.some((c) => n.includes(norm(c)))) return true;
     return state.props.some((p) => {
       const q = norm(p);
       return q.includes(n) || n.includes(q);
@@ -426,7 +429,8 @@
       return;
     }
     const ranked = rankedIdeas();
-    const web = rankedWeb();
+    // Web results are filler: with 8 or more built-in ideas you can make, only shared inspo comes from the feed.
+    const web = rankedWeb().filter((r) => ranked.length < 8 || r.idea.source === "Another mom");
     const ai = rankedAI();
     const n = state.props.length;
     const counts = [];

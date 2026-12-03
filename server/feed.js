@@ -221,9 +221,13 @@ async function previewImage(pageUrl, ctx) {
 // specific elf scene. Answers are remembered per result, so each is judged once.
 const verdicts = new Map(); // idea id -> false (not a single setup), or the items it needs
 // Paper, a pen and scissors are in every home, so ideas can use them without listing them.
-const BASICS = ["paper", "pen", "pencil", "marker", "scissors", "note", "sign"];
+const BASICS = ["paper", "pen", "pencil", "scissors", "note", "sign"];
+// "Craft supplies" covers the usual craft-drawer things.
+const CRAFT = ["googly eye", "pipe cleaner", "pom pom", "popsicle stick", "paint", "glitter", "glue", "felt", "ribbon", "construction paper", "craft stick", "sticker"];
 function haveAll(needs, props) {
-  return needs.every((n) => BASICS.some((b) => norm(n) === norm(b)) || props.some((p) => matches(n, p) || matches(p.toLowerCase(), n)));
+  const crafts = props.some((p) => /craft/i.test(p));
+  return needs.every((n) => BASICS.some((b) => norm(n) === norm(b)) || (crafts && CRAFT.some((c) => n.includes(c))) ||
+    props.some((p) => matches(n, p) || matches(p.toLowerCase(), n)));
 }
 async function keepSingleSetups(ideas, texts, ctx) {
   if (!geminiKey(ctx.env)) return;
