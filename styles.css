@@ -143,3 +143,6 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
 .preview-bar[hidden] { display: none; }
 .preview-bar strong { color: #ffe9b0; margin-right: 4px; }
 .preview-bar .muted { margin-top: 4px; }
+
+/* same-height planned cards across the week: titles always take two lines' room */
+.sched > strong { display: block; line-height: 1.3; min-height: calc(2 * 1.3em); }
