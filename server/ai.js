@@ -66,6 +66,70 @@ function geminiKey(env = process.env) {
   return "";
 }
 
+// One Gemini call. If the model name isn't available to this key (Google renames models),
+// ask Google which Flash models the key can use and try the newest one. Errors carry
+// Google's own reason (never the key), so the app and the logs can say what went wrong.
+let workingModel = null;
+async function pickModel(key, fetchImpl) {
+  const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+  if (!res.ok) return null;
+  const names = ((await res.json()).models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map((m) => String(m.name).replace(/^models\//, ""))
+    .filter((n) => /flash/.test(n) && !/image|tts|audio|live|embed|thinking|exp/.test(n));
+  names.sort((a, b) => (b.match(/[\d.]+/) || ["0"])[0].localeCompare((a.match(/[\d.]+/) || ["0"])[0], undefined, { numeric: true }) || a.length - b.length);
+  return names[0] || null;
+}
+async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const key = geminiKey(env);
+  if (!key) throw Object.assign(new Error("GEMINI_API_KEY is not set"), { code: "no-key" });
+  const ask = (model) => fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000)
+  });
+  let model = env.GEMINI_MODEL || workingModel || MODEL_DEFAULT;
+  let res = await ask(model);
+  if ((res.status === 404 || res.status === 400) && !env.GEMINI_MODEL) {
+    const other = await pickModel(key, fetchImpl).catch(() => null);
+    if (other && other !== model) { model = other; res = await ask(model); }
+  }
+  if (!res.ok) {
+    let reason = "";
+    try { reason = String(((await res.json()).error || {}).message || "").slice(0, 200); } catch (e) { /* no body */ }
+    const e = new Error("Gemini (" + model + ") answered " + res.status + (reason ? ": " + reason : ""));
+    e.code = res.status === 429 ? "busy" : "error";
+    e.status = res.status;
+    e.reason = reason;
+    throw e;
+  }
+  workingModel = model;
+  return res.json();
+}
+
+// Ask Gemini which web results show one specific elf setup a parent could copy, rather than a
+// list of ideas, printables, a kids' craft or a shop. Returns the ids to keep.
+async function pickSingleSetups(items, opts = {}) {
+  if (!items.length) return new Set();
+  const lines = items.map((it, i) => i + ". " + clip(it.title, 140) + " - " + clip(it.text, 300).replace(/\s+/g, " "));
+  const data = await callGemini({
+    contents: [{ role: "user", parts: [{ text: [
+      "Here are web search results about Elf on the Shelf. For each, decide: does it show ONE specific scene",
+      "of the elf doll set up somewhere (for example the elf zip-lining on string, or the elf wrapped in toilet paper)",
+      "that a parent could look at and copy? Answer no for lists or roundups of many ideas, printables, templates,",
+      "coloring pages, kids' crafts, props packs, shopping, news, or vague pins with no clear scene.",
+      "Reply with JSON only: the numbers of the results that are yes.",
+      "",
+      ...lines
+    ].join("\n") }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: { type: "ARRAY", items: { type: "INTEGER" } }, temperature: 0 }
+  }, opts);
+  const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
+  const keep = JSON.parse(text);
+  return new Set((Array.isArray(keep) ? keep : []).map(Number).filter((n) => items[n]).map((n) => items[n].id));
+}
+
 async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const key = geminiKey(env);
   if (!key) {
@@ -73,22 +137,10 @@ async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis
     e.code = "no-key";
     throw e;
   }
-  const model = env.GEMINI_MODEL || MODEL_DEFAULT;
-  const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: buildPrompt(profile) }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.9 }
-    }),
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!res.ok) {
-    const e = new Error("Gemini answered " + res.status);
-    e.code = res.status === 429 ? "busy" : "error";
-    throw e;
-  }
-  const data = await res.json();
+  const data = await callGemini({
+    contents: [{ role: "user", parts: [{ text: buildPrompt(profile) }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.9 }
+  }, { env, fetchImpl });
   const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
   let items;
   try { items = JSON.parse(text); } catch (e) { throw Object.assign(new Error("Gemini sent something that isn't JSON"), { code: "error" }); }
@@ -105,4 +157,4 @@ async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis
   })).filter((it) => it.title && it.steps.length);
 }
 
-module.exports = { suggestIdeas, buildPrompt, geminiKey };
+module.exports = { suggestIdeas, buildPrompt, geminiKey, callGemini, pickSingleSetups };

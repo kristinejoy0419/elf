@@ -9,7 +9,7 @@ function fakeFetch(routes) {
     for (const [prefix, body] of routes) {
       if (url.startsWith(prefix)) {
         if (body instanceof Error) return { ok: false, status: 503, json: async () => ({}) };
-        const value = typeof body === "function" ? body(url) : body;
+        const value = typeof body === "function" ? body(url, init) : body;
         return { ok: true, status: 200, json: async () => value, text: async () => String(value) };
       }
     }
@@ -197,4 +197,32 @@ test("ideas without a thumbnail get the page's preview image", async () => {
 test("finds the preview image near the end of a very large page", () => {
   const html = "<html>" + "x".repeat(1400000) + '<meta content="https://i.pinimg.com/736x/a.jpg" name="og:image" property="og:image"/></html>';
   assert.strictEqual(metaImage(html.slice(0, 3000000), "https://www.pinterest.com/pin/1/"), "https://i.pinimg.com/736x/a.jpg");
+});
+
+test("with a Gemini key, AI keeps only results showing one elf setup", async () => {
+  clearCache();
+  let asked = null;
+  const gemini = (url, init) => {
+    asked = JSON.parse(init.body).contents[0].parts[0].text;
+    const lines = asked.split("\n").filter((l) => /^\d+\. /.test(l));
+    const keep = lines.filter((l) => /lantern/.test(l)).map((l) => Number(l.split(".")[0]));
+    return { candidates: [{ content: { parts: [{ text: JSON.stringify(keep) }] } }] };
+  };
+  const fetchImpl = fakeFetch([["https://api.search.brave.com/res/v1/web/search", brave], ["https://generativelanguage.googleapis.com/", gemini]]);
+  const { ideas } = await findIdeas({ props: ["Mason jars", "Fairy lights"] }, { fetchImpl, env: { BRAVE_API_KEY: "b", GEMINI_API_KEY: "g" }, now: () => 0 });
+  assert.ok(asked && asked.includes("ONE specific scene"));
+  assert.ok(ideas.some((i) => i.title.includes("lantern")));
+  assert.ok(!ideas.some((i) => i.title.includes("runway")), "AI said no to this one");
+});
+
+test("if the AI check fails, results still show", async () => {
+  clearCache();
+  const fetchImpl = fakeFetch([["https://api.search.brave.com/res/v1/web/search", brave], ["https://generativelanguage.googleapis.com/", () => { throw new Error("down"); }]]);
+  const { ideas } = await findIdeas({ props: ["Mason jars", "Fairy lights"] }, { fetchImpl, env: { BRAVE_API_KEY: "b", GEMINI_API_KEY: "g" }, now: () => 0 });
+  assert.ok(ideas.some((i) => i.title.includes("runway")));
+});
+
+test("printables, templates, coloring pages and kids' crafts are left out", () => {
+  for (const t of ["Free Printable Elf on the Shelf Props (2026) | Kids Crafts, DIYs, Parties", "Elf on the Shelf Coloring Book Idea | Kids Activities Blog",
+    "Elf On The Shelf Photo Craft For Kids [Free Template]", "Pin on Elf on the shelf"]) assert.ok(isRoundup(t, "https://x.com/a"), t);
 });

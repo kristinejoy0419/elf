@@ -45,3 +45,23 @@ test("finds the Gemini key under common names", () => {
   assert.strictEqual(geminiKey({ GEMINI_API_KEY: "", GEMINI_KEY: "d" }), "d");
   assert.strictEqual(geminiKey({}), "");
 });
+
+test("when the model name isn't available, uses a Flash model the key can use, and reports Google's reason", async () => {
+  const { callGemini } = require("../server/ai");
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url.split("?")[0]);
+    if (url.includes("/models?")) return { ok: true, status: 200, json: async () => ({ models: [
+      { name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-3-flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-3-flash-image", supportedGenerationMethods: ["generateContent"] }] }) };
+    if (url.includes("gemini-flash-latest")) return { ok: false, status: 404, json: async () => ({ error: { message: "models/gemini-flash-latest is not found" } }) };
+    if (url.includes("gemini-3-flash:")) return { ok: true, status: 200, json: async () => ({ ok: 1 }) };
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  assert.deepStrictEqual(await callGemini({}, { env: { GEMINI_API_KEY: "g" }, fetchImpl }), { ok: 1 });
+  assert.ok(seen.some((u) => u.includes("gemini-3-flash:generateContent")));
+
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: "API key not valid" } }) });
+  await assert.rejects(callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "x" }, fetchImpl: denied }), (e) => e.reason === "API key not valid" && e.code === "error");
+});
