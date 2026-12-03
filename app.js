@@ -240,7 +240,8 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
+      // A screenshot you saved already has its own tile at the front, so it isn't listed twice.
+      .filter((r) => !r.idea.inspo && !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -679,7 +680,7 @@
       return;
     }
     openPicker(idea.title, [
-      idea.image || idea.thumbnail ? el("img", { class: "shot whole", src: idea.image || idea.thumbnail, alt: "" }) : null,
+      idea.image || idea.thumbnail || idea.inspo ? el("img", { class: "shot whole", src: idea.image || idea.thumbnail || "/api/inspo/" + idea.inspo, alt: "" }) : null,
       (idea.steps || []).length ? el("ol", { class: "steps" }, ...idea.steps.map((t) => el("li", {}, t))) : null,
       (idea.needs || []).length ? el("div", { class: "muted" }, "Uses: " + idea.needs.join(", ")) : null,
       idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open the original") : null
@@ -909,7 +910,7 @@
         showSignIn("Sign in to save your own inspo. What you've made so far comes with you.");
       } }, cameraIcon(), "Upload screenshots"),
       el("div", { class: "muted", id: "inspo-msg", role: "status" }, inspoMsg));
-    const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item" },
+    const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item", "data-id": "inspo-" + it.id },
       deleteX(() => removeInspo(it), "Delete this inspo"),
       el("a", { href: "/api/inspo/" + it.id, title: "See the whole screenshot", onclick: (e) => { e.preventDefault(); viewPhoto("/api/inspo/" + it.id, it.note || "Your inspo"); } }, inspoFrame(it)),
       el("div", { class: "chips" }, el("span", { class: "tag mine-tag" }, "Your inspo")),
@@ -933,6 +934,7 @@
       state.custom.push(idea);
     }
     idea.title = it.note || "Idea from my inspo";
+    idea.image = "/api/inspo/" + it.id;
     return idea;
   }
   // Saved until you delete them. Asks first, and asks whether a day it's planned on keeps it.
