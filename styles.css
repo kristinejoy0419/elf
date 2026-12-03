@@ -157,4 +157,4 @@ main section .h2 { font-size: clamp(24px, 3.4vw, 30px); font-weight: 700; }
 /* jumping to a section leaves room above its header, and section headers on the dark
    background get a gold accent so they stand out like section 1 */
 section[id] { scroll-margin-top: 20px; }
-#ideas > .section-head .h2, #calendar > .section-head .h2 { color: #ffe9b0; padding-bottom: 6px; border-bottom: 3px solid var(--gold); }
+#ideas > .section-head .h2, #calendar > .section-head .h2 { color: #ffe9b0; }

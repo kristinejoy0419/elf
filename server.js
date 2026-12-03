@@ -34,7 +34,15 @@ const STATIC = {
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/styles.css": ["styles.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/ideas.js": ["ideas.js", "text/javascript; charset=utf-8"]
+  "/ideas.js": ["ideas.js", "text/javascript; charset=utf-8"],
+  "/favicon.ico": ["favicon.ico", "image/x-icon"],
+  "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
+  "/apple-touch-icon.png": ["icons/apple-touch-icon.png", "image/png"],
+  "/icons/apple-touch-icon.png": ["icons/apple-touch-icon.png", "image/png"],
+  "/icons/icon-16.png": ["icons/icon-16.png", "image/png"],
+  "/icons/icon-32.png": ["icons/icon-32.png", "image/png"],
+  "/icons/icon-192.png": ["icons/icon-192.png", "image/png"],
+  "/icons/icon-512.png": ["icons/icon-512.png", "image/png"]
 };
 
 function list(param) {
