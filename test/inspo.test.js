@@ -26,3 +26,19 @@ test("saves, reads back and deletes a person's own inspo screenshots", async (t)
   await deleteInspo(me, id, { env });
   assert.strictEqual(await getInspo(me, id, { env }), null);
 });
+
+test("checkStorage says why Supabase refused, without the key", async () => {
+  const { checkStorage } = require("../server/inspo");
+  const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_abc123" };
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push((opts.method || "GET") + " " + url.replace("https://x.supabase.co/storage/v1", ""));
+    if (url.endsWith("/bucket")) return new Response(JSON.stringify({ error: "Unauthorized", message: "invalid key sb_secret_abc123" }), { status: 403 });
+    return new Response(JSON.stringify({ statusCode: "404", error: "Bucket not found", message: "Bucket not found" }), { status: 400 });
+  };
+  const r = await checkStorage({ env, fetchImpl });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.reason, /making the bucket: Unauthorized/);
+  assert.ok(!r.reason.includes("abc123"));
+  assert.deepStrictEqual(calls, ["POST /object/elf-inspo/_check/ping.jpg", "POST /bucket"]);
+});

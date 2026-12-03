@@ -22,6 +22,7 @@
     round: 0, // how many times Generate was pressed; varies the web searches
     inspo: [], // saved screenshots: { id, note, at }; the pictures live on the server
     hidden: [], // ideas you deleted with the X, so they never come back
+    removed: [], // "day|idea" pairs you took off the calendar, so combining with another device's copy doesn't bring them back
     hiddenTitles: [], // their titles too, so the same idea from another place or a new AI answer stays gone
   };
 
@@ -72,21 +73,29 @@
   }
   function mergeStates(local, server) {
     const out = Object.assign({}, server, local, { rev: server.rev });
+    // Something taken off a day on one side stays off, unless that side still has it planned.
+    const goneHere = new Set(local.removed || []), goneThere = new Set(server.removed || []);
     const schedule = JSON.parse(JSON.stringify(server.schedule || {}));
+    for (const day of Object.keys(schedule)) {
+      schedule[day] = schedule[day].filter((x) => !goneHere.has(day + "|" + x.id) || ((local.schedule || {})[day] || []).some((y) => y.id === x.id));
+      if (!schedule[day].length) delete schedule[day];
+    }
     for (const [day, items] of Object.entries(local.schedule || {})) {
       const list = schedule[day] = schedule[day] || [];
       for (const it of items) {
         const same = list.find((x) => x.id === it.id);
+        if (!same && goneThere.has(day + "|" + it.id) && !goneHere.has(day + "|" + it.id)) continue; // removed on the other device
         if (!same) { list.push(it); continue; }
         same.photo = it.photo || same.photo || null;
         same.comment = it.comment || same.comment || "";
         same.done = !!(it.done || same.done);
       }
     }
+    for (const day of Object.keys(schedule)) if (!schedule[day].length) delete schedule[day];
     out.schedule = schedule;
     out.custom = unionBy(local.custom, server.custom, (x) => x.id);
     out.inspo = unionBy(local.inspo, server.inspo, (x) => x.id);
-    for (const k of ["hidden", "hiddenTitles", "seen", "shownAI"]) out[k] = [...new Set([...(server[k] || []), ...(local[k] || [])])];
+    for (const k of ["hidden", "hiddenTitles", "seen", "shownAI", "removed"]) out[k] = [...new Set([...(server[k] || []), ...(local[k] || [])])];
     out.saved = Object.assign({}, server.saved, local.saved);
     return withDefaults(out);
   }
@@ -626,12 +635,22 @@
     ]);
   }
 
+  // Take an idea off a day. Remembered, so another device's older copy can't put it back.
+  function unschedule(key, idx) {
+    const it = state.schedule[key][idx];
+    state.schedule[key].splice(idx, 1);
+    if (!state.schedule[key].length) delete state.schedule[key];
+    if (!(state.schedule[key] || []).some((x) => x.id === it.id)) state.removed = [...new Set([...(state.removed || []), key + "|" + it.id])].slice(-500);
+    save(); renderWeek(); if (state.generated) renderIdeas();
+  }
   function renderScheduled(key, it, idx) {
     const idea = getIdea(it.id);
     if (!idea) return null;
     const update = (patch) => { Object.assign(state.schedule[key][idx], patch); save(); renderWeek(); if (state.generated) renderIdeas(); };
     const fileId = "photo-" + key + "-" + idx;
     return el("div", { class: "sched" },
+      el("button", { class: "card-x", type: "button", "aria-label": "Take " + idea.title + " off this day", title: "Take off this day",
+        onclick: () => { if (!it.photo || confirm("Take this idea and its photo off the calendar?")) unschedule(key, idx); } }, "×"),
       el("button", { class: "idea-link", type: "button", onclick: () => showIdea(idea) }, idea.title),
       it.photo ? el("img", { src: it.photo, alt: "Photo of " + idea.title }) : null,
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
@@ -645,9 +664,7 @@
               onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => { if (photo) { update({ photo, done: true }); editDay(key, idx); } }) }),
             el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")),
       it.done ? null : el("button", { class: "ghost", type: "button", onclick: () => { update({ done: true }); editDay(key, idx); } }, "Mark done"),
-      el("button", { class: "linkish", type: "button",
-        onclick: () => { state.schedule[key].splice(idx, 1); if (!state.schedule[key].length) delete state.schedule[key]; save(); renderWeek(); } },
-        "Remove"));
+      );
   }
 
   // From the calendar back to the idea's card, or its details when it isn't in the list right now.
@@ -667,6 +684,81 @@
       (idea.needs || []).length ? el("div", { class: "muted" }, "Uses: " + idea.needs.join(", ")) : null,
       idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open the original") : null
     ].filter(Boolean));
+  }
+
+  // Everything the planned (not yet done) ideas from today on need, to text or email to yourself.
+  function shoppingItems(from, to) {
+    const items = new Map(); // name -> days
+    for (const [key, list] of Object.entries(state.schedule).sort()) {
+      if (key < from || key > to) continue;
+      for (const it of list) {
+        const idea = getIdea(it.id);
+        if (!idea || it.done) continue;
+        const needs = idea.needs && idea.needs.length ? idea.needs : idea.uses || [];
+        for (const n of needs) {
+          const name = String(n).trim().toLowerCase();
+          if (!name || BASICS.some((b) => norm(b) === norm(name))) continue;
+          const day = "Dec " + Number(key.slice(8));
+          const k = [...items.keys()].find((x) => norm(x) === norm(name)) || name;
+          items.set(k, [...new Set([...(items.get(k) || []), day])]);
+        }
+      }
+    }
+    return [...items.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }
+  // Shows the next 7 days by default, so you can get a week's supplies in one trip; the dates can be changed.
+  let shopRange = null;
+  function openShoppingList() {
+    const days = adventDays();
+    const today = iso(new Date());
+    if (!shopRange) {
+      const start = days.find((d) => d.key >= today) || days[0];
+      const i = days.indexOf(start);
+      shopRange = { from: start.key, to: days[Math.min(i + 6, days.length - 1)].key };
+    }
+    const pickDate = (which) => el("select", { class: "field", "aria-label": which === "from" ? "From" : "To",
+      onchange: (e) => { shopRange[which] = e.target.value; if (shopRange.from > shopRange.to) shopRange[which === "from" ? "to" : "from"] = e.target.value; openShoppingList(); } },
+      ...days.map((d) => el("option", { value: d.key, selected: shopRange[which] === d.key }, d.name.slice(0, 3) + " Dec " + d.date.getDate())));
+    const range = el("div", { class: "shop-range" }, el("span", { class: "muted" }, "From"), pickDate("from"), el("span", { class: "muted" }, "to"), pickDate("to"));
+    const items = shoppingItems(shopRange.from, shopRange.to);
+    if (!items.length) return openPicker("Shopping list", [range, el("p", { class: "muted" }, "No planned ideas need anything on these days. Plan some ideas or pick other dates.")]);
+    const skip = new Set();
+    const text = () => "Elf supplies:\n" + items.filter(([n]) => !skip.has(n)).map(([n, days]) => "- " + n + " (" + days.join(", ") + ")").join("\n");
+    const rows = items.map(([name, days]) => el("label", { class: "shop-row" },
+      el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) skip.add(name); else skip.delete(name); } }),
+      el("span", {}, name), el("span", { class: "muted" }, days.join(", "))));
+    const go = (url) => { location.href = url; };
+    openPicker("Shopping list", [
+      range,
+      el("p", { class: "muted" }, "What your planned ideas need. Tick anything you already have."),
+      el("div", { class: "shop-list" }, ...rows),
+      el("div", { class: "inline" },
+        el("button", { class: "btn sm", type: "button", onclick: () => go("sms:?&body=" + encodeURIComponent(text())) }, "Text it to me"),
+        el("button", { class: "btn sm", type: "button", onclick: () => go("mailto:?subject=" + encodeURIComponent("Elf shopping list") + "&body=" + encodeURIComponent(text())) }, "Email it to me"),
+        el("button", { class: "ghost", type: "button", onclick: async (e) => {
+          try { await navigator.clipboard.writeText(text()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Couldn't copy"; }
+        } }, "Copy")),
+      instacartOn ? el("button", { class: "btn sm instacart", type: "button", onclick: (e) => orderOnInstacart(items.filter(([n]) => !skip.has(n)).map(([n]) => n), e.target) }, "Shop these on Instacart") : null,
+      el("div", { class: "muted", id: "shop-msg", role: "status" })
+    ].filter(Boolean));
+  }
+  // Instacart opens with the list ready; you pick the store and check out there.
+  async function orderOnInstacart(names, btn) {
+    const msg = $("#shop-msg");
+    if (!names.length) { msg.textContent = "Everything's ticked off, so there's nothing to shop for."; return; }
+    // Open the tab right away (phones block pop-ups opened after waiting), then point it at Instacart.
+    const tab = window.open("", "_blank");
+    btn.disabled = true; msg.textContent = "Making your Instacart list…";
+    try {
+      const res = await fetch("/api/instacart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: names }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.reason || data.error || "status " + res.status);
+      if (tab) tab.location.href = data.url; else location.href = data.url;
+      msg.textContent = "";
+    } catch (e) {
+      if (tab) tab.close();
+      msg.textContent = "Instacart didn't answer (" + e.message + "). Try again in a bit.";
+    } finally { btn.disabled = false; }
   }
 
   function cameraIcon() {
@@ -713,6 +805,7 @@
     const idea = getIdea(id);
     if (idea && idea.url) state.saved[id] = idea;
     (state.schedule[key] = state.schedule[key] || []).push({ id, done: false, comment: "", photo: null });
+    state.removed = (state.removed || []).filter((r) => r !== key + "|" + id);
     save(); renderWeek(); $("#picker").close();
   }
   function pickDay(idea) {
@@ -793,6 +886,7 @@
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
+    $("#open-list").addEventListener("click", openShoppingList);
     $("#signin-close").addEventListener("click", hideSignIn);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
@@ -896,7 +990,7 @@
         const res = await fetch("/api/inspo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }) });
         if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again."); return; }
+        if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again." + (data.reason ? " (" + data.reason + ")" : "")); return; }
         state.inspo.push({ id: data.id, note: "", at: Date.now(), shared: true });
         added++;
         save(); renderIdeas();
@@ -1048,6 +1142,7 @@
 
   // ---------- Sign in with Google ----------
   let googleClientId = null;
+  let instacartOn = false;
   let gsiLoading = null;
   function loadGoogleScript() {
     if (window.google && window.google.accounts) return Promise.resolve();
@@ -1158,6 +1253,7 @@
     if (location.protocol !== "file:") {
       try { config = await (await fetch("/api/config")).json(); } catch (e) { /* no server */ }
     }
+    instacartOn = Boolean(config && config.instacart);
     if (!config || !config.googleClientId) {
       if (state.generated) loadFeed();
       return;

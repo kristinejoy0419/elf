@@ -28,8 +28,10 @@ const { findIdeas, matches, haveAll } = require("./server/feed");
 const accounts = require("./server/accounts");
 const inspo = require("./server/inspo");
 const pool = require("./server/pool");
+const instacart = require("./server/instacart");
 const { suggestIdeas, geminiKey, callGemini } = require("./server/ai");
 let aiStatusCache = null;
+let storageStatusCache = null;
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -127,7 +129,8 @@ async function api(req, res, url) {
       storage: accounts.storageName(),
       stayingSignedIn: Boolean(process.env.SESSION_SECRET),
       youtube: Boolean(process.env.YOUTUBE_API_KEY),
-      pinterestAndBlogs: Boolean(process.env.BRAVE_API_KEY)
+      pinterestAndBlogs: Boolean(process.env.BRAVE_API_KEY),
+      instacart: Boolean(instacart.instacartKey())
     });
   }
   if (route === "GET /api/me") return json(res, 200, { user: user && { name: user.name, email: user.email, picture: user.picture } });
@@ -165,6 +168,22 @@ async function api(req, res, url) {
     const buf = item && await inspo.getByKey(item.owner, item.id);
     if (!buf) return json(res, 404, { error: "Not found" });
     return send(res, 200, "image/jpeg", buf, { "Cache-Control": "public, max-age=86400" });
+  }
+  // Shopping list to Instacart: returns a link that opens Instacart with the items.
+  if (route === "POST /api/instacart") {
+    if (loginOn() && !user && !guestAllowed(req)) return json(res, 429, { error: "guest-limit" });
+    const body = (await readJSON(req, 20000)) || {};
+    try {
+      return json(res, 200, { url: await instacart.shoppingLink(Array.isArray(body.items) ? body.items : []) });
+    } catch (e) {
+      console.warn("Instacart:", e.message);
+      return json(res, e.status || (e.code === "no-key" ? 503 : 502), { error: e.code || "error", reason: e.reason || "" });
+    }
+  }
+  // A quick check that screenshots can be stored, with Supabase's reason when they can't.
+  if (route === "GET /api/storage-status") {
+    if (!storageStatusCache || Date.now() - storageStatusCache.at > 2 * 60 * 1000) storageStatusCache = { at: Date.now(), result: await inspo.checkStorage() };
+    return json(res, 200, Object.assign({ checkedAt: new Date(storageStatusCache.at).toISOString() }, storageStatusCache.result));
   }
   // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).
   // The answer is kept for 10 minutes so this can't be used to burn the quota.
@@ -207,7 +226,8 @@ async function api(req, res, url) {
         id = await inspo.addInspo(user, body && body.image, (saved.inspo || []).length);
       } catch (e) {
         if (e.status) return json(res, e.status, { error: e.code });
-        throw e;
+        console.warn("Saving inspo:", e.message);
+        return json(res, 502, { error: "storage", reason: e.reason || "" });
       }
       // Shared with other moms unless turned off. Checking it takes Gemini a few seconds, so don't wait.
       if (body.share !== false) inspo.getInspo(user, id).then((buf) => buf && pool.share(user, id, buf)).catch((e) => console.warn("Sharing inspo:", e.message));
