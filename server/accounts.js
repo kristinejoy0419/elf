@@ -94,10 +94,15 @@ function sessionCookie(sid, secure) {
 const clearCookie = "elf_sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
 
 // ---------- where planners are saved ----------
+// The project's address, even if it was pasted with a path on the end (like .../rest/v1).
+function supabaseOrigin(url) {
+  try { return new URL(String(url).trim()).origin; } catch (e) { return String(url).replace(/\/+$/, ""); }
+}
+
 function supabase(env = process.env) {
   const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY; // either name works
   if (!env.SUPABASE_URL || !key) return null;
-  const base = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + TABLE;
+  const base = supabaseOrigin(env.SUPABASE_URL) + "/rest/v1/" + TABLE;
   const headers = { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" };
   return { base, headers };
 }
@@ -134,4 +139,4 @@ async function saveState(user, state, { env = process.env, fetchImpl = globalThi
   if (!res.ok) throw new Error("Supabase answered " + res.status + " when saving");
 }
 
-module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, storageName, userKey };
+module.exports = { verifyGoogleToken, startSession, userFor, endSession, sessionCookie, clearCookie, loadState, saveState, storageName, userKey, supabaseOrigin };

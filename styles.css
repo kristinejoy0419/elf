@@ -208,6 +208,5 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .shop-list { display: flex; flex-direction: column; gap: 6px; }
 .shop-row { display: grid; grid-template-columns: 20px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 15px; }
 .shop-row input:checked + span { text-decoration: line-through; color: #9a8f80; }
-.btn.instacart { background: #0AAD0A; color: #fff; align-self: flex-start; }
 .shop-range { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .shop-range select { width: auto; padding: 8px 10px; }

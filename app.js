@@ -737,30 +737,9 @@
         el("button", { class: "btn sm", type: "button", onclick: () => go("mailto:?subject=" + encodeURIComponent("Elf shopping list") + "&body=" + encodeURIComponent(text())) }, "Email it to me"),
         el("button", { class: "ghost", type: "button", onclick: async (e) => {
           try { await navigator.clipboard.writeText(text()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Couldn't copy"; }
-        } }, "Copy")),
-      instacartOn ? el("button", { class: "btn sm instacart", type: "button", onclick: (e) => orderOnInstacart(items.filter(([n]) => !skip.has(n)).map(([n]) => n), e.target) }, "Shop these on Instacart") : null,
-      el("div", { class: "muted", id: "shop-msg", role: "status" })
+        } }, "Copy"))
     ].filter(Boolean));
   }
-  // Instacart opens with the list ready; you pick the store and check out there.
-  async function orderOnInstacart(names, btn) {
-    const msg = $("#shop-msg");
-    if (!names.length) { msg.textContent = "Everything's ticked off, so there's nothing to shop for."; return; }
-    // Open the tab right away (phones block pop-ups opened after waiting), then point it at Instacart.
-    const tab = window.open("", "_blank");
-    btn.disabled = true; msg.textContent = "Making your Instacart list…";
-    try {
-      const res = await fetch("/api/instacart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: names }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.url) throw new Error(data.reason || data.error || "status " + res.status);
-      if (tab) tab.location.href = data.url; else location.href = data.url;
-      msg.textContent = "";
-    } catch (e) {
-      if (tab) tab.close();
-      msg.textContent = "Instacart didn't answer (" + e.message + "). Try again in a bit.";
-    } finally { btn.disabled = false; }
-  }
-
   function cameraIcon() {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
@@ -1142,7 +1121,6 @@
 
   // ---------- Sign in with Google ----------
   let googleClientId = null;
-  let instacartOn = false;
   let gsiLoading = null;
   function loadGoogleScript() {
     if (window.google && window.google.accounts) return Promise.resolve();
@@ -1253,7 +1231,6 @@
     if (location.protocol !== "file:") {
       try { config = await (await fetch("/api/config")).json(); } catch (e) { /* no server */ }
     }
-    instacartOn = Boolean(config && config.instacart);
     if (!config || !config.googleClientId) {
       if (state.generated) loadFeed();
       return;
