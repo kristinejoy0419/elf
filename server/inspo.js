@@ -6,7 +6,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { userKey } = require("./accounts");
+const { userKey, supabaseOrigin } = require("./accounts");
 
 const BUCKET = "elf-inspo";
 const MAX_BYTES = 700 * 1024; // a phone screenshot shrunk in the browser is usually 150-300 KB
@@ -17,7 +17,7 @@ const dir = () => path.join(process.env.ELF_DATA_DIR || path.join(__dirname, "..
 function storage(env) {
   const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY;
   if (!env.SUPABASE_URL || !key) return null;
-  return { base: env.SUPABASE_URL.replace(/\/+$/, "") + "/storage/v1", headers: { apikey: key, Authorization: "Bearer " + key } };
+  return { base: supabaseOrigin(env.SUPABASE_URL) + "/storage/v1", headers: { apikey: key, Authorization: "Bearer " + key } };
 }
 const objectPath = (user, id) => keyPath(userKey(user), id);
 const keyPath = (key, id) => key + "/" + id + ".jpg";

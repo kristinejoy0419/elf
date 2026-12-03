@@ -9,7 +9,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { userKey } = require("./accounts");
+const { userKey, supabaseOrigin } = require("./accounts");
 const { callGemini } = require("./ai");
 
 const ROW = "shared-inspo-pool"; // can't clash with a person's row, which is 32 hex characters
@@ -20,7 +20,7 @@ const file = () => path.join(process.env.ELF_DATA_DIR || path.join(__dirname, ".
 function db(env) {
   const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY;
   if (!env.SUPABASE_URL || !key) return null;
-  return { base: env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/elf_state", headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" } };
+  return { base: supabaseOrigin(env.SUPABASE_URL) + "/rest/v1/elf_state", headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" } };
 }
 
 let cache = null; // { at, items }

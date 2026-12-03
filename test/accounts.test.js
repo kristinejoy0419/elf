@@ -121,3 +121,11 @@ test("planners save to and load from Supabase when it's set up", async () => {
   await assert.rejects(accounts.saveState(user, {}, { env, fetchImpl: async () => ({ ok: false, status: 401 }) }), /401/);
   assert.strictEqual(accounts.storageName({}), "files");
 });
+
+test("Supabase address works even when pasted with a path on the end", () => {
+  const { supabaseOrigin } = require("../server/accounts");
+  assert.strictEqual(supabaseOrigin("https://abc.supabase.co"), "https://abc.supabase.co");
+  assert.strictEqual(supabaseOrigin("https://abc.supabase.co/"), "https://abc.supabase.co");
+  assert.strictEqual(supabaseOrigin("https://abc.supabase.co/rest/v1/"), "https://abc.supabase.co");
+  assert.strictEqual(supabaseOrigin(" https://abc.supabase.co/storage/v1 "), "https://abc.supabase.co");
+});
