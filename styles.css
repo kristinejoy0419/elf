@@ -150,3 +150,6 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
 /* headings: big bold page title, section headers bold and a step smaller */
 .title { font-size: clamp(38px, 6vw, 52px); font-weight: 800; line-height: 1.1; }
 main section .h2 { font-size: clamp(24px, 3.4vw, 30px); font-weight: 700; }
+
+/* keep hidden file inputs inside the scrolling boxes, so phones never scroll sideways */
+.ideas-card, .week-card, .recap-scroll { position: relative; }
