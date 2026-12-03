@@ -316,6 +316,7 @@
       aiStatus = e.code || (location.protocol === "file:" ? "offline" : "error");
     }
     renderIdeas();
+    document.body.classList.remove("calendar-only");
     $("#ideas").scrollIntoView({ behavior: "smooth" });
   }
   function aiNote() {
@@ -378,7 +379,8 @@
   function renderWebIdea(idea) {
     return el("article", { class: "idea" },
       idea.thumbnail
-        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
+            onerror: (e) => e.target.replaceWith(el("div", { class: "shot" }, idea.source + " post")) })
         : el("div", { class: "shot" }, idea.source + " post"),
       el("h3", {}, idea.title),
       el("div", { class: "chips" },
@@ -595,7 +597,7 @@
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
       state.generated = true; $("#fill").hidden = false; save(); loadFeed();
-      if (location.protocol !== "file:") askAI(); else $("#ideas").scrollIntoView({ behavior: "smooth" });
+      if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
     $("#signin-close").addEventListener("click", hideSignIn);
@@ -617,11 +619,24 @@
   function trackNav() {
     const links = [...document.querySelectorAll(".nav a")];
     const mark = (id) => links.forEach((l) => l.setAttribute("aria-current", l.hash === "#" + id ? "true" : "false"));
-    mark("shelf");
+    // Calendar opens on its own; Shelf and Ideas bring the whole planner back.
+    const show = (hash) => {
+      const only = hash === "#calendar";
+      document.body.classList.toggle("calendar-only", only);
+      if (only) { mark("calendar"); window.scrollTo(0, 0); }
+    };
+    for (const l of links) l.addEventListener("click", (e) => {
+      if (l.hash !== "#calendar" && !document.body.classList.contains("calendar-only")) return;
+      e.preventDefault();
+      history.replaceState(null, "", l.hash);
+      show(l.hash);
+      if (l.hash !== "#calendar") document.querySelector(l.hash).scrollIntoView();
+    });
+    if (location.hash === "#calendar") show("#calendar"); else mark("shelf");
     if (!("IntersectionObserver" in window)) return;
     const io = new IntersectionObserver((entries) => {
       const seen = entries.filter((e) => e.isIntersecting).sort((x, y) => y.intersectionRatio - x.intersectionRatio)[0];
-      if (seen) mark(seen.target.id);
+      if (seen && !document.body.classList.contains("calendar-only")) mark(seen.target.id);
     }, { rootMargin: "-30% 0px -60% 0px" });
     for (const l of links) { const s = document.querySelector(l.hash); if (s) io.observe(s); }
     // The last section can't scroll up into the band, so mark it when you reach the bottom.

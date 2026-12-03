@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { findIdeas, clearCache, propKeys, metaImage } = require("../server/feed");
+const { findIdeas, clearCache, propKeys, metaImage, isRoundup, decodeEntities } = require("../server/feed");
 
 function fakeFetch(routes) {
   const calls = [];
@@ -116,10 +116,12 @@ const brave = (url) => {
   const q = new URL(url).searchParams.get("q");
   const results = q.includes("site:pinterest.com") && !q.includes("-site:pinterest.com")
     ? [{ title: "Elf on the Shelf <strong>mason jar</strong> lantern", url: "https://www.pinterest.com/pin/123/",
-         description: "Easy elf idea", thumbnail: { src: "https://imgs.search.brave.com/a.jpg" } }]
-    : [{ title: "25 Elf on the Shelf ideas with fairy lights", url: "https://craftymom.example.com/elf-ideas",
+         description: "Easy elf idea", thumbnail: { src: "https://imgs.search.brave.com/a.jpg" } },
+       { title: "Elf in a jar mason jar", url: "https://www.pinterest.com/ideas/elf-in-a-jar-idea/901005667177/", description: "elf mason jar" }]
+    : [{ title: "Elf on the Shelf runs a fairy lights runway", url: "https://craftymom.example.com/elf-runway",
          description: "Our elf &amp; some <strong>fairy lights</strong>", profile: { name: "Crafty Mom" } },
-       { title: "Elf mason jar on Etsy", url: "https://www.etsy.com/listing/1", description: "elf mason jar" }];
+       { title: "Elf mason jar on Etsy", url: "https://www.etsy.com/listing/1", description: "elf mason jar" },
+       { title: "20 DIY Elf on the Shelf Ideas - Memphis Mom Collective", url: "https://mom.example.com/x", description: "elf fairy lights" }];
   return { web: { results } };
 };
 
@@ -140,6 +142,30 @@ test("Brave Search adds Pinterest pins and blog posts", async () => {
   assert.strictEqual(blog.author, "Crafty Mom");
   assert.deepStrictEqual(blog.uses, ["Fairy lights"]);
   assert.ok(!ideas.some((i) => i.url.includes("etsy.com")), "shops are not blogs");
+  assert.ok(!ideas.some((i) => i.url.includes("/ideas/")), "Pinterest idea boards are left out");
+  assert.ok(!ideas.some((i) => i.title.startsWith("20 DIY")), "roundups are left out");
+});
+
+test("tells a single setup from a roundup of ideas", () => {
+  const roundup = [
+    ["20 DIY Elf on the Shelf Ideas - Memphis Mom Collective", "https://a.com/x"],
+    ["75+ Clever, Easy Elf on The Shelf Ideas (Mom's Guide) 2025", "https://b.com/y"],
+    ["7 Ideas for That Pesky Elf", "https://c.com/"],
+    ["Easy Elf on the Shelf Ideas 2026", "https://d.com/"],
+    ["Elf on the Shelf zip line", "https://e.com/blogs/home/the-elf-on-the-shelf-ideas"],
+    ["Elf in a jar", "https://www.pinterest.com/ideas/elf-in-a-jar-idea/901005667177/"]
+  ];
+  for (const [t, u] of roundup) assert.ok(isRoundup(t, u), t);
+  const single = [
+    ["Elf on the Shelf mason jar snow globe", "https://www.youtube.com/watch?v=abc"],
+    ["Elf Day 12: marshmallow bath", "https://f.com/elf-marshmallow-bath"],
+    ["Elf in a jar", "https://www.pinterest.com/pin/123/"]
+  ];
+  for (const [t, u] of single) assert.ok(!isRoundup(t, u), t);
+});
+
+test("repairs garbled characters and entities in titles", () => {
+  assert.strictEqual(decodeEntities("Elf on the Shelf\u00c2\u00ae \u00e2\u0080\u0093 Let&#8217;s &amp; go"), "Elf on the Shelf\u00ae \u2013 Let\u2019s & go");
 });
 
 test("Pinterest and blogs are off without a Brave key", async () => {
@@ -161,7 +187,7 @@ test("ideas without a thumbnail get the page's preview image", async () => {
   clearCache();
   const fetchImpl = fakeFetch([
     ["https://api.search.brave.com/res/v1/web/search", brave],
-    ["https://craftymom.example.com/elf-ideas", '<html><head><meta property="og:image" content="https://craftymom.example.com/elf.jpg"></head></html>'],
+    ["https://craftymom.example.com/elf-runway", '<html><head><meta property="og:image" content="https://craftymom.example.com/elf.jpg"></head></html>'],
     ["https://www.pinterest.com/pin/123/", "<html></html>"]
   ]);
   const { ideas } = await findIdeas({ props: ["Fairy lights"] }, { fetchImpl, env: { BRAVE_API_KEY: "b" }, now: () => 0 });

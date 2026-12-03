@@ -27,10 +27,34 @@ function matches(text, phrase) {
   return propKeys(phrase).some((k) => k && text.includes(k));
 }
 
+// Some pages send UTF-8 that was read as Latin-1, so "Shelf®" arrives as "ShelfÂ®".
+// Turn those runs back into the characters they were meant to be.
+function fixMojibake(s) {
+  return s.replace(/[\u00c2-\u00f4][\u0080-\u00bf]+/g, (run) => {
+    const fixed = Buffer.from(run, "latin1").toString("utf8");
+    return fixed.includes("\ufffd") ? run : fixed;
+  });
+}
 function decodeEntities(s) {
-  return String(s || "")
-    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  return fixMojibake(String(s || "")
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+}
+
+// Lists of many ideas ("20 DIY Elf Ideas", "75+ Easy Ideas", "Elf Ideas 2026") aren't one
+// setup you can copy, so they're left out. Only single setups are shown.
+function isRoundup(title, url) {
+  const t = String(title || "").toLowerCase().replace(/\b(day|night|week|no\.?|#)\s*\d+/g, " ");
+  if (/(^|[\s(\[#])\d+\+?\s/.test(t)) return true;                  // "20 DIY…", "75+ Clever…"
+  if (/\b(ideas|ways|things|setups|roundup|round-up|compilation|collection|list of)\b/.test(t)) return true;
+  if (/\bbest\b.*\bidea/.test(t)) return true;
+  try {
+    const path = new URL(url).pathname.toLowerCase();
+    if (/[/-]ideas([/-]|$)/.test(path) && !/\/pin\//.test(path)) return true;
+  } catch (e) { /* no url */ }
+  return false;
 }
 function httpsOnly(u) {
   try {
@@ -126,7 +150,7 @@ const NOT_BLOGS = ["pinterest.", "youtube.com", "youtu.be", "reddit.com", "faceb
 async function searchBrave(query, kind, ctx) {
   const q = kind === "pinterest"
     ? query + " site:pinterest.com"
-    : query + " ideas -site:pinterest.com -site:youtube.com -site:reddit.com";
+    : query + " idea -site:pinterest.com -site:youtube.com -site:reddit.com";
   const url = "https://api.search.brave.com/res/v1/web/search?" + new URLSearchParams({
     q, count: String(PER_QUERY), safesearch: "strict", country: "us"
   });
@@ -140,6 +164,7 @@ async function searchBrave(query, kind, ctx) {
       if (!link) return null;
       const isPin = /(^|\.)pinterest\./.test(host);
       if (kind === "pinterest" ? !isPin : NOT_BLOGS.some((h) => host.includes(h))) return null;
+      if (isPin && !/\/pin\//.test(new URL(link).pathname)) return null; // single pins only, not idea boards
       return {
         id: (isPin ? "pin-" : "blog-") + link,
         source: isPin ? "Pinterest" : "Blog",
@@ -229,6 +254,7 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
     for (const item of batch.flat()) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
+      if (isRoundup(item.title, item.url)) continue;
       const text = item.text.toLowerCase();
       if (!/\belf\b/.test(text)) continue;
       const uses = props.filter((p) => matches(text, p));
@@ -250,4 +276,4 @@ function clearCache() {
   redditToken = null;
 }
 
-module.exports = { findIdeas, clearCache, propKeys, metaImage };
+module.exports = { findIdeas, clearCache, propKeys, metaImage, isRoundup, decodeEntities };

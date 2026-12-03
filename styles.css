@@ -161,3 +161,6 @@ main > section > .section-head .h2 { color: #fff; }
 
 /* the Calendar tab jumps to a screen that shows only the calendar */
 #calendar { min-height: calc(100vh - 20px); }
+
+/* Calendar button shows just the calendar. */
+body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .preview-bar { display: none; }
