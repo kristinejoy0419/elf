@@ -1,6 +1,6 @@
 {
-  "name": "Elf on the Shelf",
-  "short_name": "Elf",
+  "name": "Elf on my Shelf",
+  "short_name": "Elf on my Shelf",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f2b21",

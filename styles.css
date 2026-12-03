@@ -69,7 +69,8 @@ div.shot { background: repeating-linear-gradient(45deg,#F3EDE0,#F3EDE0 10px,#E9E
 .idea .actions { display: flex; gap: 8px; margin-top: auto; }
 .empty { color: var(--ink-soft); padding: 16px 20px !important; font-size: 14px; padding: 12px 0; }
 
-.week-card { padding: 0; overflow-x: auto; }
+.week-card { padding: 0; overflow-x: auto; display: flex; flex-direction: column; }
+.week-card > .week { flex: 1; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(140px, 1fr)); min-width: 980px; }
 .day { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 260px; }
 .day:last-child { border-right: 0; }
@@ -164,3 +165,5 @@ main > section > .section-head .h2 { color: #fff; }
 
 /* "+ Add idea" and "Upload completed day" in each day: same width and height */
 .day-btn { width: 100%; min-height: 76px; justify-content: center; text-align: center; line-height: 1.25; }
+/* Calendar button shows just the calendar. */
+body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .preview-bar { display: none; }

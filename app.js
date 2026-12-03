@@ -11,7 +11,6 @@
     tags: ["Silly", "Baking", "LEGO", "Cars", "Drawing", "Superheroes", "Animals", "Hiding"],
     picked: [],
     note: "",
-    shelf: "Bookcase, 3 shelves",
     generated: false,
     weekOffset: 0,
     schedule: {}, // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
@@ -294,7 +293,7 @@
       }
     }
     return {
-      props: state.props, shelf: state.shelf, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
+      props: state.props, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
       custom: state.custom.map((c) => ({ title: c.title, needs: c.needs }))
     };
   }
@@ -316,6 +315,7 @@
       aiStatus = e.code || (location.protocol === "file:" ? "offline" : "error");
     }
     renderIdeas();
+    document.body.classList.remove("calendar-only");
     $("#ideas").scrollIntoView({ behavior: "smooth" });
   }
   function aiNote() {
@@ -378,7 +378,8 @@
   function renderWebIdea(idea) {
     return el("article", { class: "idea" },
       idea.thumbnail
-        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
+            onerror: (e) => e.target.replaceWith(el("div", { class: "shot" }, idea.source + " post")) })
         : el("div", { class: "shot" }, idea.source + " post"),
       el("h3", {}, idea.title),
       el("div", { class: "chips" },
@@ -423,7 +424,7 @@
           have.length ? el("span", { class: "tag" }, "Uses: " + have.join(", ")) : null,
           ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
         idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
-        el("div", { class: "muted" }, (idea.minutes ? "About " + idea.minutes + " minutes · " : "") + "fits a " + state.shelf.toLowerCase()),
+        el("div", { class: "muted" }, idea.minutes ? "About " + idea.minutes + " minutes" : ""),
         el("div", { class: "actions" },
           el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")))));
   }
@@ -589,13 +590,11 @@
     });
     $("#kid").value = state.note;
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
-    $("#shelf-type").value = state.shelf;
-    $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
     $("#fill").addEventListener("click", fillCalendar);
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
       state.generated = true; $("#fill").hidden = false; save(); loadFeed();
-      if (location.protocol !== "file:") askAI(); else $("#ideas").scrollIntoView({ behavior: "smooth" });
+      if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
     $("#signin-close").addEventListener("click", hideSignIn);
@@ -611,17 +610,38 @@
     $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
 
+  // The calendar box is as tall as the Ideas box above it.
+  function matchBoxes() {
+    const ideas = $(".ideas-card"), week = $(".week-card");
+    if (!ideas || !week || !ideas.offsetHeight) return; // Ideas hidden (calendar-only view): keep the last height
+    week.style.minHeight = ideas.offsetHeight + "px";
+  }
+  if ("ResizeObserver" in window) new ResizeObserver(matchBoxes).observe($(".ideas-card"));
+
   function renderAll() { renderProps(); renderTags(); renderLevels(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
     const links = [...document.querySelectorAll(".nav a")];
     const mark = (id) => links.forEach((l) => l.setAttribute("aria-current", l.hash === "#" + id ? "true" : "false"));
-    mark("shelf");
+    // Calendar opens on its own; Shelf and Ideas bring the whole planner back.
+    const show = (hash) => {
+      const only = hash === "#calendar";
+      document.body.classList.toggle("calendar-only", only);
+      if (only) { mark("calendar"); window.scrollTo(0, 0); }
+    };
+    for (const l of links) l.addEventListener("click", (e) => {
+      if (l.hash !== "#calendar" && !document.body.classList.contains("calendar-only")) return;
+      e.preventDefault();
+      history.replaceState(null, "", l.hash);
+      show(l.hash);
+      if (l.hash !== "#calendar") document.querySelector(l.hash).scrollIntoView();
+    });
+    if (location.hash === "#calendar") show("#calendar"); else mark("shelf");
     if (!("IntersectionObserver" in window)) return;
     const io = new IntersectionObserver((entries) => {
       const seen = entries.filter((e) => e.isIntersecting).sort((x, y) => y.intersectionRatio - x.intersectionRatio)[0];
-      if (seen) mark(seen.target.id);
+      if (seen && !document.body.classList.contains("calendar-only")) mark(seen.target.id);
     }, { rootMargin: "-30% 0px -60% 0px" });
     for (const l of links) { const s = document.querySelector(l.hash); if (s) io.observe(s); }
     // The last section can't scroll up into the band, so mark it when you reach the bottom.
@@ -647,7 +667,7 @@
     return cells;
   }
   function recapTitle() {
-    return "Our Elf on the Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
+    return "Elf on my Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
   }
   function openRecap() {
     const now = new Date();
@@ -772,7 +792,6 @@
     mode = "preview";
     state = withDefaults({ generated: true });
     $("#kid").value = state.note;
-    $("#shelf-type").value = state.shelf;
     $("#fill").hidden = false;
     $("#preview-bar").hidden = false;
     renderAll();
@@ -816,7 +835,6 @@
     $("#preview-bar").hidden = true;
     state.weekOffset = 0;
     $("#kid").value = state.note;
-    $("#shelf-type").value = state.shelf;
     hideSignIn();
     renderAccount();
     renderAll();

@@ -8,7 +8,7 @@ test("serves the app files and nothing else", async (t) => {
   const base = "http://localhost:" + server.address().port;
   const home = await fetch(base + "/");
   assert.strictEqual(home.status, 200);
-  assert.match(await home.text(), /Elf on the Shelf/);
+  assert.match(await home.text(), /Elf on my Shelf/);
   assert.strictEqual((await fetch(base + "/app.js")).status, 200);
   assert.strictEqual((await fetch(base + "/package.json")).status, 404);
   assert.strictEqual((await fetch(base + "/../server.js")).status, 404);
@@ -24,4 +24,14 @@ test("saved planners keep photos small and limited", () => {
   for (let i = 0; i <= MAX_PHOTOS; i++) many["d" + i] = [{ id: "a", photo: photo(10) }];
   assert.strictEqual(photoProblem({ schedule: many }), "too-many-photos");
   assert.strictEqual(photoProblem({}), null);
+});
+
+test("only a real-looking Google client ID is passed to the browser", () => {
+  const { googleClientId } = require("../server");
+  const good = "123456789-abcdef123.apps.googleusercontent.com";
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: good }), good);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: ' "' + good + '" ' }), good);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: "123456789-abcSUPABASE_SECRET_KEY=sb_secret_xyz.apps.googleusercontent.com" }), null);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: good + "\nSUPABASE_SECRET_KEY=sb_secret_xyz" }), null);
+  assert.strictEqual(googleClientId({}), null);
 });

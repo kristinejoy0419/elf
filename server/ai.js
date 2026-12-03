@@ -19,7 +19,6 @@ function buildPrompt(profile) {
     "You suggest Elf on the Shelf setups for a family's shelf. Reply with JSON only.",
     "",
     "Props and materials they have: " + (profile.props || []).map((p) => clip(p, 60)).join(", "),
-    "Shelf: " + clip(profile.shelf, 60),
     "Difficulty wanted: " + ({ easy: "easy, 10 minutes or less", medium: "medium, 10 to 15 minutes", hard: "more involved, 15 to 30 minutes" }[profile.difficulty] || "any") ,
     "Their kid loves: " + ((profile.interests || []).map((t) => clip(t, 40)).join(", ") || "not said"),
     "Parent's notes: " + (clip(profile.note, 400) || "none"),

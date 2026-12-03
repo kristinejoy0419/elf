@@ -3,14 +3,14 @@ const assert = require("node:assert");
 const { suggestIdeas, buildPrompt } = require("../server/ai");
 
 const profile = {
-  props: ["Mason jars", "Fairy lights"], shelf: "Mantel", interests: ["Dinosaurs"], note: "hates messy crafts",
+  props: ["Mason jars", "Fairy lights"], interests: ["Dinosaurs"], note: "hates messy crafts",
   history: [{ title: "Jar-lantern ledge", done: true, comment: "Ran straight to see it!" }],
   custom: [{ title: "Elf zip line", needs: ["string"] }]
 };
 
 test("the prompt carries props, interests, notes, history and your own ideas", () => {
   const p = buildPrompt(profile);
-  for (const s of ["Mason jars", "Dinosaurs", "hates messy crafts", "Ran straight to see it!", "Elf zip line", "Mantel"]) assert.ok(p.includes(s), s);
+  for (const s of ["Mason jars", "Dinosaurs", "hates messy crafts", "Ran straight to see it!", "Elf zip line"]) assert.ok(p.includes(s), s);
 });
 
 test("turns Gemini's answer into ideas", async () => {
