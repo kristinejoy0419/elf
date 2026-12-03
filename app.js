@@ -124,13 +124,13 @@
           ? "Not saved: you've reached the photo limit. Remove a few old photos to save new ones."
           : "Not saved: that photo is too large. Try a different one.");
       }
-      if (!res.ok) throw new Error("status " + res.status);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).reason) || "status " + res.status);
       const data = await res.json().catch(() => ({}));
       if (data.rev) state.rev = data.rev;
       if (edits === sentEdits) dirty = false;
       setSaveNote("");
     } catch (e) {
-      setSaveNote("Couldn't save just now. We'll try again on your next change.");
+      setSaveNote("Couldn't save just now (" + e.message + "). We'll try again on your next change.");
     } finally {
       saving = false;
     }

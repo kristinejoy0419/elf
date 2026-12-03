@@ -169,7 +169,7 @@ async function api(req, res, url) {
   }
   // A quick check that screenshots can be stored, with Supabase's reason when they can't.
   if (route === "GET /api/storage-status") {
-    if (!storageStatusCache || Date.now() - storageStatusCache.at > 2 * 60 * 1000) storageStatusCache = { at: Date.now(), result: await inspo.checkStorage() };
+    if (!storageStatusCache || Date.now() - storageStatusCache.at > 2 * 60 * 1000) storageStatusCache = { at: Date.now(), result: Object.assign(await inspo.checkStorage(), { planner: await accounts.checkPlanner() }) };
     return json(res, 200, Object.assign({ checkedAt: new Date(storageStatusCache.at).toISOString() }, storageStatusCache.result));
   }
   // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).
@@ -268,7 +268,7 @@ const server = http.createServer(async (req, res) => {
       return await api(req, res, url);
     } catch (e) {
       console.error(e);
-      return json(res, e.status || 500, { error: e.status ? e.message : "Something went wrong" });
+      return json(res, e.status || 500, { error: e.status ? e.message : "Something went wrong", reason: e.reason || "" });
     }
   }
   // Pictures for the built-in ideas.
