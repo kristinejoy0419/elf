@@ -20,7 +20,6 @@
     seen: [], // ideas already shown at the top of the list, so the next Generate puts new ones first
     shownAI: [], // titles of AI ideas already suggested, so AI comes up with different ones
     round: 0, // how many times Generate was pressed; varies the web searches
-    difficulty: "any" // any | easy | medium | hard
   };
 
   // Where your data lives: this browser, or your account on the app's server once you sign in.
@@ -124,24 +123,6 @@
     });
   }
 
-  // ---------- difficulty ----------
-  // Rated by setup time. Ideas without a time (web finds, your own) fit every level.
-  const LEVELS = { easy: [0, 10], medium: [11, 15], hard: [16, 999] };
-  function levelOf(idea) {
-    if (!idea.minutes) return null;
-    for (const [k, [lo, hi]] of Object.entries(LEVELS)) if (idea.minutes >= lo && idea.minutes <= hi) return k;
-    return null;
-  }
-  function fitsLevel(idea) {
-    return state.difficulty === "any" || !levelOf(idea) || levelOf(idea) === state.difficulty;
-  }
-  function renderLevels() {
-    const names = { any: "Any", easy: "Easy · up to 10 min", medium: "Medium · 10 to 15 min", hard: "Hard · 15+ min" };
-    $("#levels").replaceChildren(...Object.entries(names).map(([k, label]) =>
-      el("button", { class: "chip", type: "button", "aria-pressed": state.difficulty === k ? "true" : "false",
-        onclick: () => { state.difficulty = k; save(); renderLevels(); renderIdeas(); } }, label)));
-  }
-
   // ---------- scoring ----------
   function interestWords() {
     const words = state.picked.map((t) => t.toLowerCase());
@@ -182,7 +163,7 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)) && fitsLevel(r.idea))
+      .filter((r) => (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -264,7 +245,7 @@
       ? new Date(today.getFullYear(), 11, 24)
       : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    const pool = rankedAI().concat(rankedIdeas(), rankedWeb().filter((r) => fitsLevel(r.idea)))
+    const pool = rankedAI().concat(rankedIdeas(), rankedWeb())
       .map((r) => r.idea).filter((i) => !used.has(i.id));
     const filled = [];
     for (let d = new Date(today); d <= end && pool.length; d.setDate(d.getDate() + 1)) {
@@ -282,7 +263,7 @@
     const msg = filled.length
       ? "Filled " + filled.length + " day" + (filled.length === 1 ? "" : "s") + " up to " + end.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "." +
         (emptyLeft ? " Ran out of ideas with " + emptyLeft + " day" + (emptyLeft === 1 ? "" : "s") + " still open. Press Generate ideas for more, then fill again." : "")
-      : "Every day is already planned, or there are no more ideas that fit. Try another difficulty or press Generate ideas again.";
+      : "Every day is already planned, or there are no more ideas that fit. Press Generate ideas again for more.";
     $("#fill-note").replaceChildren(msg, filled.length ? el("button", { class: "linkish light", type: "button", onclick: undoFill }, "Undo") : "");
     if (filled.length) $("#calendar").scrollIntoView({ behavior: "smooth" });
   }
@@ -305,7 +286,7 @@
       }
     }
     return {
-      props: state.props, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
+      props: state.props, interests: state.picked, note: state.note, history,
       custom: state.custom.map((c) => ({ title: c.title, needs: c.needs })),
       shown: (state.shownAI || []).concat(state.ai.map((i) => i.title))
     };
@@ -347,7 +328,7 @@
   function rankedAI() {
     const avoid = dislikes();
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t)) && fitsLevel(i)).map((idea) => ({ idea }));
+    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t))).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
     return el("article", { class: "idea ai" },
@@ -676,7 +657,7 @@
   }
   if ("ResizeObserver" in window) new ResizeObserver(matchBoxes).observe($(".ideas-card"));
 
-  function renderAll() { renderProps(); renderTags(); renderLevels(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
+  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
