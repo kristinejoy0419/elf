@@ -484,6 +484,11 @@
     const left = Math.round((days[24].date - now) / 86400000);
     $("#week-label").textContent = left > 0 && left <= 25 ? left + (left === 1 ? " day" : " days") + " till Christmas" : left === 0 ? "Merry Christmas!" : "Dec 1 to Christmas";
     const today = iso(now);
+    // Open the reel at today on phones, so you don't have to swipe from Dec 1.
+    requestAnimationFrame(() => {
+      const card = $(".week-card"), on = $("#week .day.today");
+      if (card && on && card.scrollWidth > card.clientWidth) card.scrollLeft = on.offsetLeft - 12;
+    });
     $("#week").replaceChildren(...days.map((day) => {
       const items = state.schedule[day.key] || [];
       return el("div", { class: "day" + (day.key === today ? " today" : "") },
