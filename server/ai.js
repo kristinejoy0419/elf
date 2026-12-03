@@ -115,10 +115,11 @@ async function pickSingleSetups(items, opts = {}) {
   const lines = items.map((it, i) => i + ". " + clip(it.title, 140) + " - " + clip(it.text, 300).replace(/\s+/g, " "));
   const data = await callGemini({
     contents: [{ role: "user", parts: [{ text: [
-      "Here are web search results about Elf on the Shelf. For each, decide: does it show ONE specific scene",
+      "Here are web search results (videos, pins, blog posts) about Elf on the Shelf. For each, decide: does it show ONE specific scene",
       "of the elf doll set up somewhere (for example the elf zip-lining on string, or the elf wrapped in toilet paper)",
       "that a parent could look at and copy? Answer no for lists or roundups of many ideas, printables, templates,",
-      "coloring pages, kids' crafts, props packs, shopping, news, or vague pins with no clear scene.",
+      "coloring pages, kids' crafts, props packs, shopping, news, book read-alouds, songs, stories,",
+      "unboxings, or vague pins with no clear scene.",
       "Reply with JSON only: the numbers of the results that are yes.",
       "",
       ...lines
