@@ -26,7 +26,8 @@ try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("
 
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
-const { suggestIdeas, geminiKey } = require("./server/ai");
+const { suggestIdeas, geminiKey, callGemini } = require("./server/ai");
+let aiStatusCache = null;
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -148,6 +149,21 @@ async function api(req, res, url) {
   if (route === "GET /api/ideas") {
     const result = await findIdeas({ props: list(url.searchParams.get("props")), tags: list(url.searchParams.get("tags")) });
     return json(res, 200, result);
+  }
+  // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).
+  // The answer is kept for 10 minutes so this can't be used to burn the quota.
+  if (route === "GET /api/ai-status") {
+    if (!aiStatusCache || Date.now() - aiStatusCache.at > 10 * 60 * 1000) {
+      let result;
+      try {
+        await callGemini({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok." }] }] });
+        result = { ok: true };
+      } catch (e) {
+        result = { ok: false, code: e.code || "error", status: e.status || null, reason: e.reason || "", message: String(e.message).replace(/key=[^&\s]+/g, "").slice(0, 300) };
+      }
+      aiStatusCache = { at: Date.now(), result };
+    }
+    return json(res, 200, Object.assign({ checkedAt: new Date(aiStatusCache.at).toISOString() }, aiStatusCache.result));
   }
   if (route === "POST /api/suggest") {
     if (loginOn() && !user && !guestAllowed(req)) return json(res, 429, { error: "guest-limit" });
