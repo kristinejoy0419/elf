@@ -63,6 +63,8 @@ textarea.field { resize: vertical; }
 .idea { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--line); min-width: 0; }
 .idea:last-child { border-right: 0; }
 img.shot { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; background: #F3EDE0; }
+/* Built-in idea photos show the whole scene, so you can see the setup */
+img.shot.whole { height: 190px; object-fit: contain; }
 div.shot { background: repeating-linear-gradient(45deg,#F3EDE0,#F3EDE0 10px,#E9E1CF 10px,#E9E1CF 20px); border: 1px dashed #C9BB9E; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #6B5E4E; font-size: 12px; height: 150px; }
 .idea h3 { margin: 0; font-size: 16px; }
 .idea .steps { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink); }
@@ -146,7 +148,7 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
 .preview-bar .muted { margin-top: 4px; }
 
 /* same-height planned cards across the week: titles always take two lines' room */
-.sched > strong { display: block; line-height: 1.3; min-height: calc(2 * 1.3em); }
+.sched > strong, .sched > .idea-link { display: block; line-height: 1.3; min-height: calc(2 * 1.3em); }
 
 /* headings: big bold page title, section headers bold and a step smaller */
 .title { font-size: clamp(38px, 6vw, 52px); font-weight: 800; line-height: 1.1; }
@@ -194,3 +196,9 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .card-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 0 0 1px rgba(0,0,0,.12); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
 .card-x:hover { background: #efe6d6; }
 .idea h3 { padding-right: 30px; }
+
+.lede-sm { margin: 4px 0 0; color: var(--mint); font-size: 15px; max-width: 46ch; }
+.more-tile { justify-content: center; align-items: center; text-align: center; background: #F7F0E1; }
+.idea.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 30% { box-shadow: inset 0 0 0 3px #F5B82E; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+.sched .idea-link { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(0,0,0,.25); text-underline-offset: 3px; }
