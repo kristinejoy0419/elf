@@ -202,3 +202,6 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .idea.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 30% { box-shadow: inset 0 0 0 3px #F5B82E; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
 .sched .idea-link { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(0,0,0,.25); text-underline-offset: 3px; }
+.sched { position: relative; }
+.sched > .idea-link { padding-right: 30px; }
+.sched .card-x { top: 6px; right: 6px; width: 26px; height: 26px; font-size: 18px; }

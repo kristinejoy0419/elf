@@ -22,6 +22,7 @@
     round: 0, // how many times Generate was pressed; varies the web searches
     inspo: [], // saved screenshots: { id, note, at }; the pictures live on the server
     hidden: [], // ideas you deleted with the X, so they never come back
+    removed: [], // "day|idea" pairs you took off the calendar, so combining with another device's copy doesn't bring them back
     hiddenTitles: [], // their titles too, so the same idea from another place or a new AI answer stays gone
   };
 
@@ -72,21 +73,29 @@
   }
   function mergeStates(local, server) {
     const out = Object.assign({}, server, local, { rev: server.rev });
+    // Something taken off a day on one side stays off, unless that side still has it planned.
+    const goneHere = new Set(local.removed || []), goneThere = new Set(server.removed || []);
     const schedule = JSON.parse(JSON.stringify(server.schedule || {}));
+    for (const day of Object.keys(schedule)) {
+      schedule[day] = schedule[day].filter((x) => !goneHere.has(day + "|" + x.id) || ((local.schedule || {})[day] || []).some((y) => y.id === x.id));
+      if (!schedule[day].length) delete schedule[day];
+    }
     for (const [day, items] of Object.entries(local.schedule || {})) {
       const list = schedule[day] = schedule[day] || [];
       for (const it of items) {
         const same = list.find((x) => x.id === it.id);
+        if (!same && goneThere.has(day + "|" + it.id) && !goneHere.has(day + "|" + it.id)) continue; // removed on the other device
         if (!same) { list.push(it); continue; }
         same.photo = it.photo || same.photo || null;
         same.comment = it.comment || same.comment || "";
         same.done = !!(it.done || same.done);
       }
     }
+    for (const day of Object.keys(schedule)) if (!schedule[day].length) delete schedule[day];
     out.schedule = schedule;
     out.custom = unionBy(local.custom, server.custom, (x) => x.id);
     out.inspo = unionBy(local.inspo, server.inspo, (x) => x.id);
-    for (const k of ["hidden", "hiddenTitles", "seen", "shownAI"]) out[k] = [...new Set([...(server[k] || []), ...(local[k] || [])])];
+    for (const k of ["hidden", "hiddenTitles", "seen", "shownAI", "removed"]) out[k] = [...new Set([...(server[k] || []), ...(local[k] || [])])];
     out.saved = Object.assign({}, server.saved, local.saved);
     return withDefaults(out);
   }
@@ -626,12 +635,22 @@
     ]);
   }
 
+  // Take an idea off a day. Remembered, so another device's older copy can't put it back.
+  function unschedule(key, idx) {
+    const it = state.schedule[key][idx];
+    state.schedule[key].splice(idx, 1);
+    if (!state.schedule[key].length) delete state.schedule[key];
+    if (!(state.schedule[key] || []).some((x) => x.id === it.id)) state.removed = [...new Set([...(state.removed || []), key + "|" + it.id])].slice(-500);
+    save(); renderWeek(); if (state.generated) renderIdeas();
+  }
   function renderScheduled(key, it, idx) {
     const idea = getIdea(it.id);
     if (!idea) return null;
     const update = (patch) => { Object.assign(state.schedule[key][idx], patch); save(); renderWeek(); if (state.generated) renderIdeas(); };
     const fileId = "photo-" + key + "-" + idx;
     return el("div", { class: "sched" },
+      el("button", { class: "card-x", type: "button", "aria-label": "Take " + idea.title + " off this day", title: "Take off this day",
+        onclick: () => { if (!it.photo || confirm("Take this idea and its photo off the calendar?")) unschedule(key, idx); } }, "×"),
       el("button", { class: "idea-link", type: "button", onclick: () => showIdea(idea) }, idea.title),
       it.photo ? el("img", { src: it.photo, alt: "Photo of " + idea.title }) : null,
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
@@ -645,9 +664,7 @@
               onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => { if (photo) { update({ photo, done: true }); editDay(key, idx); } }) }),
             el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")),
       it.done ? null : el("button", { class: "ghost", type: "button", onclick: () => { update({ done: true }); editDay(key, idx); } }, "Mark done"),
-      el("button", { class: "linkish", type: "button",
-        onclick: () => { state.schedule[key].splice(idx, 1); if (!state.schedule[key].length) delete state.schedule[key]; save(); renderWeek(); } },
-        "Remove"));
+      );
   }
 
   // From the calendar back to the idea's card, or its details when it isn't in the list right now.
@@ -713,6 +730,7 @@
     const idea = getIdea(id);
     if (idea && idea.url) state.saved[id] = idea;
     (state.schedule[key] = state.schedule[key] || []).push({ id, done: false, comment: "", photo: null });
+    state.removed = (state.removed || []).filter((r) => r !== key + "|" + id);
     save(); renderWeek(); $("#picker").close();
   }
   function pickDay(idea) {
@@ -896,7 +914,7 @@
         const res = await fetch("/api/inspo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }) });
         if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again."); return; }
+        if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again." + (data.reason ? " (" + data.reason + ")" : "")); return; }
         state.inspo.push({ id: data.id, note: "", at: Date.now(), shared: true });
         added++;
         save(); renderIdeas();

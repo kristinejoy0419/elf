@@ -30,6 +30,7 @@ const inspo = require("./server/inspo");
 const pool = require("./server/pool");
 const { suggestIdeas, geminiKey, callGemini } = require("./server/ai");
 let aiStatusCache = null;
+let storageStatusCache = null;
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -166,6 +167,11 @@ async function api(req, res, url) {
     if (!buf) return json(res, 404, { error: "Not found" });
     return send(res, 200, "image/jpeg", buf, { "Cache-Control": "public, max-age=86400" });
   }
+  // A quick check that screenshots can be stored, with Supabase's reason when they can't.
+  if (route === "GET /api/storage-status") {
+    if (!storageStatusCache || Date.now() - storageStatusCache.at > 2 * 60 * 1000) storageStatusCache = { at: Date.now(), result: await inspo.checkStorage() };
+    return json(res, 200, Object.assign({ checkedAt: new Date(storageStatusCache.at).toISOString() }, storageStatusCache.result));
+  }
   // A quick check that Gemini answers, with Google's reason when it doesn't (never the key).
   // The answer is kept for 10 minutes so this can't be used to burn the quota.
   if (route === "GET /api/ai-status") {
@@ -207,7 +213,8 @@ async function api(req, res, url) {
         id = await inspo.addInspo(user, body && body.image, (saved.inspo || []).length);
       } catch (e) {
         if (e.status) return json(res, e.status, { error: e.code });
-        throw e;
+        console.warn("Saving inspo:", e.message);
+        return json(res, 502, { error: "storage", reason: e.reason || "" });
       }
       // Shared with other moms unless turned off. Checking it takes Gemini a few seconds, so don't wait.
       if (body.share !== false) inspo.getInspo(user, id).then((buf) => buf && pool.share(user, id, buf)).catch((e) => console.warn("Sharing inspo:", e.message));
