@@ -25,3 +25,13 @@ test("saved planners keep photos small and limited", () => {
   assert.strictEqual(photoProblem({ schedule: many }), "too-many-photos");
   assert.strictEqual(photoProblem({}), null);
 });
+
+test("only a real-looking Google client ID is passed to the browser", () => {
+  const { googleClientId } = require("../server");
+  const good = "123456789-abcdef123.apps.googleusercontent.com";
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: good }), good);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: ' "' + good + '" ' }), good);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: "123456789-abcSUPABASE_SECRET_KEY=sb_secret_xyz.apps.googleusercontent.com" }), null);
+  assert.strictEqual(googleClientId({ GOOGLE_CLIENT_ID: good + "\nSUPABASE_SECRET_KEY=sb_secret_xyz" }), null);
+  assert.strictEqual(googleClientId({}), null);
+});

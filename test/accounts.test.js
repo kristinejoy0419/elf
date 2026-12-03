@@ -9,18 +9,18 @@ process.env.ELF_DATA_DIR = dataDir;
 const accounts = require("../server/accounts");
 
 const goodInfo = (over) => Object.assign({
-  iss: "https://accounts.google.com", aud: "client-123", sub: "u1", email: "kid@example.com",
+  iss: "https://accounts.google.com", aud: "123-client.apps.googleusercontent.com", sub: "u1", email: "kid@example.com",
   email_verified: "true", name: "Pat", exp: String(Math.floor(Date.now() / 1000) + 3600)
 }, over);
 const fakeGoogle = (info, ok = true) => async () => ({ ok, json: async () => info });
 
 test("accepts a Google token for this app", async () => {
-  const user = await accounts.verifyGoogleToken("tok", { clientId: "client-123", fetchImpl: fakeGoogle(goodInfo()) });
+  const user = await accounts.verifyGoogleToken("tok", { clientId: "123-client.apps.googleusercontent.com", fetchImpl: fakeGoogle(goodInfo()) });
   assert.deepStrictEqual(user, { sub: "u1", email: "kid@example.com", name: "Pat", picture: null });
 });
 
 test("rejects tokens for other apps, expired or unverified ones", async () => {
-  const check = (info, ok) => accounts.verifyGoogleToken("tok", { clientId: "client-123", fetchImpl: fakeGoogle(info, ok) });
+  const check = (info, ok) => accounts.verifyGoogleToken("tok", { clientId: "123-client.apps.googleusercontent.com", fetchImpl: fakeGoogle(info, ok) });
   await assert.rejects(check(goodInfo({ aud: "someone-else" })));
   await assert.rejects(check(goodInfo({ iss: "evil.example.com" })));
   await assert.rejects(check(goodInfo({ exp: "1" })));
@@ -30,7 +30,7 @@ test("rejects tokens for other apps, expired or unverified ones", async () => {
 });
 
 test("sign in, save and load your planner, sign out", async (t) => {
-  process.env.GOOGLE_CLIENT_ID = "client-123";
+  process.env.GOOGLE_CLIENT_ID = "123-client.apps.googleusercontent.com";
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => String(url).startsWith("https://oauth2.googleapis.com/tokeninfo")
     ? { ok: true, json: async () => goodInfo() }
@@ -48,7 +48,7 @@ test("sign in, save and load your planner, sign out", async (t) => {
   for (let i = 0; i < 5; i++) assert.notStrictEqual(await guestAsk(), 429, "visitors get a few AI tries");
   assert.strictEqual(await guestAsk(), 429, "then visitors are asked to sign in");
   const cfg = await (await realFetch(base + "/api/config")).json();
-  assert.strictEqual(cfg.googleClientId, "client-123");
+  assert.strictEqual(cfg.googleClientId, "123-client.apps.googleusercontent.com");
 
   const login = await realFetch(base + "/api/login", { method: "POST", headers: jsonHeaders, body: JSON.stringify({ credential: "tok" }) });
   assert.strictEqual(login.status, 200);
