@@ -647,7 +647,7 @@
     return cells;
   }
   function recapTitle() {
-    return "Our Elf on the Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
+    return "Elf on my Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
   }
   function openRecap() {
     const now = new Date();
