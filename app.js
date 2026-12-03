@@ -686,6 +686,48 @@
     ].filter(Boolean));
   }
 
+  // Everything the planned (not yet done) ideas from today on need, to text or email to yourself.
+  function shoppingItems() {
+    const today = iso(new Date());
+    const items = new Map(); // name -> days
+    for (const [key, list] of Object.entries(state.schedule).sort()) {
+      if (key < today) continue;
+      for (const it of list) {
+        const idea = getIdea(it.id);
+        if (!idea || it.done) continue;
+        const needs = idea.needs && idea.needs.length ? idea.needs : idea.uses || [];
+        for (const n of needs) {
+          const name = String(n).trim().toLowerCase();
+          if (!name || BASICS.some((b) => norm(b) === norm(name))) continue;
+          const day = "Dec " + Number(key.slice(8));
+          const k = [...items.keys()].find((x) => norm(x) === norm(name)) || name;
+          items.set(k, [...new Set([...(items.get(k) || []), day])]);
+        }
+      }
+    }
+    return [...items.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }
+  function openShoppingList() {
+    const items = shoppingItems();
+    if (!items.length) return openPicker("Shopping list", [el("p", { class: "muted" }, "Plan a few ideas on the calendar first. Their supplies will show up here.")]);
+    const skip = new Set();
+    const text = () => "Elf supplies:\n" + items.filter(([n]) => !skip.has(n)).map(([n, days]) => "- " + n + " (" + days.join(", ") + ")").join("\n");
+    const rows = items.map(([name, days]) => el("label", { class: "shop-row" },
+      el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) skip.add(name); else skip.delete(name); } }),
+      el("span", {}, name), el("span", { class: "muted" }, days.join(", "))));
+    const go = (url) => { location.href = url; };
+    openPicker("Shopping list", [
+      el("p", { class: "muted" }, "What your planned ideas need. Tick anything you already have."),
+      el("div", { class: "shop-list" }, ...rows),
+      el("div", { class: "inline" },
+        el("button", { class: "btn sm", type: "button", onclick: () => go("sms:?&body=" + encodeURIComponent(text())) }, "Text it to me"),
+        el("button", { class: "btn sm", type: "button", onclick: () => go("mailto:?subject=" + encodeURIComponent("Elf shopping list") + "&body=" + encodeURIComponent(text())) }, "Email it to me"),
+        el("button", { class: "ghost", type: "button", onclick: async (e) => {
+          try { await navigator.clipboard.writeText(text()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Couldn't copy"; }
+        } }, "Copy"))
+    ]);
+  }
+
   function cameraIcon() {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
@@ -811,6 +853,7 @@
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
+    $("#open-list").addEventListener("click", openShoppingList);
     $("#signin-close").addEventListener("click", hideSignIn);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
