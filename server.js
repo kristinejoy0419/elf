@@ -89,7 +89,14 @@ function photoProblem(state) {
   return count > MAX_PHOTOS ? "too-many-photos" : null;
 }
 
-const loginOn = () => Boolean(process.env.GOOGLE_CLIENT_ID);
+// The client ID is sent to every browser, so only pass along something shaped like one.
+// A secret pasted into this setting by mistake is then never shown to anyone.
+const CLIENT_ID_RE = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+function googleClientId(env = process.env) {
+  const v = String(env.GOOGLE_CLIENT_ID || "").trim().replace(/^["']|["']$/g, "");
+  return CLIENT_ID_RE.test(v) ? v : null;
+}
+const loginOn = () => Boolean(googleClientId());
 
 const GUEST_AI_PER_HOUR = 5;
 const guestAI = new Map(); // address -> times of recent AI requests
@@ -111,7 +118,7 @@ async function api(req, res, url) {
 
   if (route === "GET /api/config") {
     return json(res, 200, {
-      googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+      googleClientId: googleClientId(),
       ai: Boolean(geminiKey()),
       // Which features are switched on, so a quick look at /api/config shows what's missing. No key values.
       storage: accounts.storageName(),
@@ -124,7 +131,7 @@ async function api(req, res, url) {
   if (route === "POST /api/login") {
     const body = await readJSON(req, 10000);
     try {
-      const who = await accounts.verifyGoogleToken(body && body.credential, { clientId: process.env.GOOGLE_CLIENT_ID });
+      const who = await accounts.verifyGoogleToken(body && body.credential, { clientId: googleClientId() });
       const sid = accounts.startSession(who);
       return json(res, 200, { user: { name: who.name, email: who.email, picture: who.picture } }, { "Set-Cookie": accounts.sessionCookie(sid, req.headers["x-forwarded-proto"] === "https") });
     } catch (e) {
@@ -195,6 +202,7 @@ if (require.main === module) {
     console.log("Elf on the Shelf planner at http://localhost:" + PORT);
     if (loginOn() && !process.env.SESSION_SECRET) console.log("SESSION_SECRET is not set, so restarting the app signs everyone out.");
     if (loginOn()) console.log(accounts.storageName() === "supabase" ? "Planners are saved in Supabase." : "Planners are saved in the data folder on this computer.");
+    if (process.env.GOOGLE_CLIENT_ID && !googleClientId()) console.warn("GOOGLE_CLIENT_ID doesn't look like a Google client ID (it should be just the ID, ending in .apps.googleusercontent.com), so sign-in is off. Its value is not shown.");
     console.log(loginOn() ? "Sign in with Google is on." : "GOOGLE_CLIENT_ID is not set, so there's no login and data stays in the browser.");
     if (!geminiKey()) console.log("GEMINI_API_KEY is not set, so AI suggestions are off.");
     if (!process.env.BRAVE_API_KEY) console.log("BRAVE_API_KEY is not set, so Pinterest and blog ideas are off.");
@@ -206,3 +214,4 @@ if (require.main === module) {
 module.exports = server;
 module.exports.photoProblem = photoProblem;
 module.exports.MAX_PHOTOS = MAX_PHOTOS;
+module.exports.googleClientId = googleClientId;
