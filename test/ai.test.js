@@ -80,3 +80,15 @@ test("asks for quick answers, and a timeout says so", async () => {
   const slow = async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); };
   await assert.rejects(callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "m" }, fetchImpl: slow }), (e) => e.code === "timeout");
 });
+
+test("when Google says the model is overloaded, another Flash model answers", async () => {
+  const { callGemini } = require("../server/ai");
+  const fetchImpl = async (url) => {
+    if (url.includes("/models?")) return { ok: true, status: 200, json: async () => ({ models: [
+      { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-flash-lite-latest", supportedGenerationMethods: ["generateContent"] }] }) };
+    if (url.includes("gemini-flash-lite-latest:")) return { ok: true, status: 200, json: async () => ({ ok: 2 }) };
+    return { ok: false, status: 503, json: async () => ({ error: { message: "high demand" } }) };
+  };
+  assert.deepStrictEqual(await callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "gemini-flash-latest" }, fetchImpl }), { ok: 2 });
+});
