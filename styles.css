@@ -107,7 +107,7 @@ body.locked { overflow: hidden; }
 .mine-tag { background: #8a3d12; color: #fff; }
 .why { margin: 0; font-size: 13px; font-style: italic; color: var(--ink-soft); }
 .own { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff; }
-dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
+dialog { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 
 /* month recap */
 dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
@@ -180,7 +180,10 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 /* Your own inspo, as the first tiles of the ideas */
 .inspo-add { background: #F7F0E1; }
 .inspo-add .upload { align-self: flex-start; }
-.inspo-shot { width: 100%; height: 150px; object-fit: cover; object-position: top; border-radius: 10px; background: #F3EDE0; display: block; }
+.inspo-shot { position: relative; width: 100%; height: 150px; border-radius: 10px; background: #F3EDE0; overflow: hidden; display: block; }
+.inspo-bg { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); object-fit: cover; filter: blur(12px) saturate(1.1); opacity: .55; }
+.inspo-win { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; }
+.inspo-fg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; max-width: none; }
 .inspo-note { padding: 6px 8px; font-size: 13px; }
 /* Editing a finished day */
 .edit-photo img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #F3EDE0; display: block; }
@@ -188,7 +191,7 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .share-off { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--muted, #6b6257); cursor: pointer; }
 .share-off input { width: 16px; height: 16px; accent-color: #8a3b12; }
 /* X in the upper right of pop-ups; stays in view while the pop-up scrolls */
-.close-x { position: sticky; top: 0; align-self: flex-end; float: right; margin: -8px -8px -28px 8px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1px rgba(0,0,0,.1); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; z-index: 2; }
+.close-x { position: sticky; top: 0; align-self: flex-end; float: right; margin: -8px -8px -36px 8px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1px rgba(0,0,0,.1); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; z-index: 2; }
 .close-x:hover { background: #efe6d6; }
 #picker-title { padding-right: 40px; }
 /* X to delete an idea, upper right of its card */
@@ -210,3 +213,4 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .shop-row input:checked + span { text-decoration: line-through; color: #9a8f80; }
 .shop-range { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .shop-range select { width: auto; padding: 8px 10px; }
+.viewer-img { display: block; width: 100%; max-height: 60vh; max-height: 60dvh; object-fit: contain; border-radius: 10px; background: #F3EDE0; }

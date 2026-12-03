@@ -59,6 +59,15 @@ async function store(items, { env = process.env, fetchImpl = globalThis.fetch } 
 
 const clip = (s, n) => String(s || "").trim().slice(0, n);
 
+// [ymin, xmin, ymax, xmax] out of 1000, or null when missing, too small or the whole picture.
+function cleanBox(b) {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every((n) => Number.isFinite(n))) return null;
+  const [y0, x0, y1, x1] = b.map((n) => Math.max(0, Math.min(1000, Math.round(n))));
+  if (y1 - y0 < 100 || x1 - x0 < 100) return null;
+  if (y1 - y0 > 950 && x1 - x0 > 950) return null;
+  return [y0, x0, y1, x1];
+}
+
 // Ask Gemini whether the screenshot can be shared, and what it shows.
 async function describe(buf, opts = {}) {
   const data = await callGemini({
@@ -71,7 +80,9 @@ async function describe(buf, opts = {}) {
         "Set ok to false for lists or collages of many ideas, printables, products for sale, or text-only images.",
         "Also give a short title for the scene (under 60 characters, like \"Elf zip-lines across the kitchen\"),",
         "the household items it uses (needs, plain lowercase words like \"string\", \"toilet paper\"),",
-        "up to 4 short steps to copy it, and up to 3 tags (like silly, sweet, messy, quick)."
+        "up to 4 short steps to copy it, and up to 3 tags (like silly, sweet, messy, quick).",
+        "Also give box: [ymin, xmin, ymax, xmax] from 0 to 1000 around the main elf scene, leaving out phone",
+        "status bars, app buttons, captions and other posts. If it fills the whole picture, use [0, 0, 1000, 1000]."
       ].join("\n") }
     ] }],
     generationConfig: {
@@ -79,7 +90,8 @@ async function describe(buf, opts = {}) {
       responseSchema: { type: "OBJECT", properties: {
         ok: { type: "BOOLEAN" }, title: { type: "STRING" },
         needs: { type: "ARRAY", items: { type: "STRING" } }, steps: { type: "ARRAY", items: { type: "STRING" } },
-        tags: { type: "ARRAY", items: { type: "STRING" } }
+        tags: { type: "ARRAY", items: { type: "STRING" } },
+        box: { type: "ARRAY", items: { type: "INTEGER" } }
       }, required: ["ok", "title", "needs"] }
     }
   }, Object.assign({ timeoutMs: 30000 }, opts));
@@ -90,7 +102,8 @@ async function describe(buf, opts = {}) {
     title: clip(out.title, 80),
     needs: (out.needs || []).map((n) => clip(n, 40).toLowerCase()).filter(Boolean).slice(0, 6),
     steps: (out.steps || []).map((s) => clip(s, 200)).filter(Boolean).slice(0, 4),
-    tags: (out.tags || []).map((t) => clip(t, 30).toLowerCase()).filter(Boolean).slice(0, 3)
+    tags: (out.tags || []).map((t) => clip(t, 30).toLowerCase()).filter(Boolean).slice(0, 3),
+    box: cleanBox(out.box)
   };
 }
 
@@ -140,4 +153,4 @@ async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = 
 
 function clearCache() { cache = null; }
 
-module.exports = { share, unshare, find, matching, describe, clearCache };
+module.exports = { share, unshare, find, matching, describe, cleanBox, clearCache };
