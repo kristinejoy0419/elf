@@ -53,6 +53,7 @@ function isRoundup(title, url) {
   if (/\bbest\b.*\bidea/.test(t)) return true;
   // Printables, templates, coloring pages, kids' crafts and bare board pins aren't elf setups.
   if (/\b(printables?|templates?|coloring|colouring|props|crafts?|diys|activities|worksheets?|kit|bundle)\b/.test(t)) return true;
+  if (/\b(read aloud|read-aloud|story ?time|storybook|book review|unboxing|haul|song|lyrics|official trailer)\b/.test(t) || /\bby: /.test(t)) return true;
   if (/^pin on\b/.test(t) || /\(20\d\d\)|\b20\d\d\b/.test(t)) return true;
   try {
     const path = new URL(url).pathname.toLowerCase();
@@ -215,12 +216,12 @@ async function previewImage(pageUrl, ctx) {
 }
 
 // ---------- one setup per result ----------
-// With a Gemini key, AI reads each Pinterest and blog result and keeps only those showing one
+// With a Gemini key, AI reads each web result (YouTube, Pinterest, blogs, Reddit) and keeps only those showing one
 // specific elf scene. Answers are remembered per result, so each is judged once.
 const verdicts = new Map(); // idea id -> true (single setup) or false
 async function keepSingleSetups(ideas, texts, ctx) {
   if (!geminiKey(ctx.env)) return;
-  const web = ideas.filter((i) => i.source === "Blog" || i.source === "Pinterest");
+  const web = ideas;
   const unknown = web.filter((i) => !verdicts.has(i.id)).slice(0, 60);
   if (unknown.length) {
     try {
