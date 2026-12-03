@@ -120,6 +120,9 @@ async function pickSingleSetups(items, opts = {}) {
       "that a parent could look at and copy? Answer no for lists or roundups of many ideas, printables, templates,",
       "coloring pages, kids' crafts, props packs, shopping, news, book read-alouds, songs, stories,",
       "unboxings, or vague pins with no clear scene.",
+      "Good examples (yes): \"Elf Hanging by a Tape-Measure: A Fun and Silly Elf Idea\" (the elf dangles from a",
+      "pulled-out tape measure), and \"Elf on the Shelf Idea: Spiderman!\" (the elf dressed up and posed as Spiderman).",
+      "Each names one scene, and the elf is actually set up in it.",
       "Reply with JSON only: the numbers of the results that are yes.",
       "",
       ...lines
