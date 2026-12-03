@@ -29,7 +29,7 @@ function buildPrompt(profile) {
     "Setups the parent came up with themselves (their taste):",
     own,
     "",
-    "Suggest 5 NEW setups, different from the ones above. Lean toward what the kid reacted well to,",
+    "Suggest 4 NEW setups, different from the ones above. Lean toward what the kid reacted well to,",
     "and away from anything the notes say to avoid. Each must use only the listed props plus common",
     "household items (paper, tape, string, scissors). Keep them safe for young kids, and match the difficulty wanted.",
     "Each item: title (short), needs (which of their listed props it uses, exact names), steps (2 to 4 short steps),",
@@ -80,20 +80,42 @@ async function pickModel(key, fetchImpl) {
   names.sort((a, b) => (b.match(/[\d.]+/) || ["0"])[0].localeCompare((a.match(/[\d.]+/) || ["0"])[0], undefined, { numeric: true }) || a.length - b.length);
   return names[0] || null;
 }
-async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 55000 } = {}) {
   const key = geminiKey(env);
   if (!key) throw Object.assign(new Error("GEMINI_API_KEY is not set"), { code: "no-key" });
-  const ask = (model) => fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000)
-  });
+  // Newer Flash models "think" before answering, which can take longer than a web request should.
+  // These jobs are simple, so ask for little or no thinking; drop that setting if a model refuses it.
+  const ask = async (model, thinking) => {
+    const config = Object.assign({}, body.generationConfig || {}, thinking ? { thinkingConfig: thinking } : {});
+    try {
+      return await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(Object.assign({}, body, { generationConfig: config })),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (e) {
+      if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
+        throw Object.assign(new Error("Gemini (" + model + ") took longer than " + timeoutMs / 1000 + " seconds"), { code: "timeout", reason: "Google took too long to answer" });
+      }
+      throw Object.assign(new Error("Couldn't reach Gemini: " + (e && e.message)), { code: "error" });
+    }
+  };
+  // Gemini 3 takes thinkingLevel, Gemini 2.5 takes thinkingBudget; try each, then neither.
+  const tryModel = async (model) => {
+    const options = /gemini-2/.test(model) ? [{ thinkingBudget: 0 }, null] : [{ thinkingLevel: "low" }, { thinkingBudget: 0 }, null];
+    let r;
+    for (const thinking of options) {
+      r = await ask(model, thinking);
+      if (r.status !== 400) break; // 400: this model doesn't take that setting
+    }
+    return r;
+  };
   let model = env.GEMINI_MODEL || workingModel || MODEL_DEFAULT;
-  let res = await ask(model);
+  let res = await tryModel(model);
   if ((res.status === 404 || res.status === 400) && !env.GEMINI_MODEL) {
     const other = await pickModel(key, fetchImpl).catch(() => null);
-    if (other && other !== model) { model = other; res = await ask(model); }
+    if (other && other !== model) { model = other; res = await tryModel(model); }
   }
   if (!res.ok) {
     let reason = "";
@@ -128,7 +150,7 @@ async function pickSingleSetups(items, opts = {}) {
       ...lines
     ].join("\n") }] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: { type: "ARRAY", items: { type: "INTEGER" } }, temperature: 0 }
-  }, opts);
+  }, Object.assign({ timeoutMs: 25000 }, opts));
   const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
   const keep = JSON.parse(text);
   return new Set((Array.isArray(keep) ? keep : []).map(Number).filter((n) => items[n]).map((n) => items[n].id));
