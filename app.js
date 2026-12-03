@@ -283,6 +283,7 @@
   }
 
   // ---------- AI suggestions (Gemini, through the app's server) ----------
+  let aiReason = ""; // Google's reason when AI fails, shown so the problem can be fixed
   let aiStatus = "idle"; // idle | loading | error | no-key | busy | offline
   function profileForAI() {
     const history = [];
@@ -305,7 +306,7 @@
       const res = await fetch("/api/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(profileForAI()) });
       if (res.status === 401) return showSignIn("Sign in to get AI ideas.");
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(), { code: data.error || "error" });
+      if (!res.ok) throw Object.assign(new Error(), { code: data.error || "error", reason: data.reason || "" });
       // Keep ideas already on the calendar, swap in the fresh batch.
       const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
       state.ai = state.ai.filter((i) => used.has(i.id)).concat(data.ideas || []);
@@ -313,6 +314,7 @@
       save();
     } catch (e) {
       aiStatus = e.code || (location.protocol === "file:" ? "offline" : "error");
+      aiReason = e.reason || "";
     }
     renderIdeas();
     document.body.classList.remove("calendar-only");
@@ -324,7 +326,7 @@
       "no-key": "AI ideas are off until a Gemini key is set",
       busy: "AI is busy (free-tier limit). Try again in a minute",
       "guest-limit": "Sign in to get more AI ideas",
-      error: "AI didn't answer. Try again",
+      error: "AI didn't answer" + (aiReason ? " (Google said: " + aiReason + ")" : ". Try again"),
       offline: "AI ideas need the app's server (npm start)"
     }[aiStatus] || "";
   }

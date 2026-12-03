@@ -156,7 +156,7 @@ async function api(req, res, url) {
       return json(res, 200, { ideas: await suggestIdeas(body || {}) });
     } catch (e) {
       console.warn("Gemini:", e.message);
-      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error" });
+      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error", reason: e.reason || "" });
     }
   }
 

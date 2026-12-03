@@ -10,6 +10,7 @@ const MAX_PROPS = 5;
 const PER_QUERY = 10;
 const CACHE_MS = 6 * 60 * 60 * 1000;
 
+const { geminiKey, pickSingleSetups } = require("./ai");
 const cache = new Map(); // query url -> { at, items }
 
 // "Old magazines" -> ["old magazin", "magazin"]: the whole phrase and its last word.
@@ -50,6 +51,9 @@ function isRoundup(title, url) {
   if (/(^|[\s(\[#])\d+\+?\s/.test(t)) return true;                  // "20 DIY…", "75+ Clever…"
   if (/\b(ideas|ways|things|setups|roundup|round-up|compilation|collection|list of)\b/.test(t)) return true;
   if (/\bbest\b.*\bidea/.test(t)) return true;
+  // Printables, templates, coloring pages, kids' crafts and bare board pins aren't elf setups.
+  if (/\b(printables?|templates?|coloring|colouring|props|crafts?|diys|activities|worksheets?|kit|bundle)\b/.test(t)) return true;
+  if (/^pin on\b/.test(t) || /\(20\d\d\)|\b20\d\d\b/.test(t)) return true;
   try {
     const path = new URL(url).pathname.toLowerCase();
     if (/[/-]ideas([/-]|$)/.test(path) && !/\/pin\//.test(path)) return true;
@@ -210,6 +214,27 @@ async function previewImage(pageUrl, ctx) {
   return img;
 }
 
+// ---------- one setup per result ----------
+// With a Gemini key, AI reads each Pinterest and blog result and keeps only those showing one
+// specific elf scene. Answers are remembered per result, so each is judged once.
+const verdicts = new Map(); // idea id -> true (single setup) or false
+async function keepSingleSetups(ideas, texts, ctx) {
+  if (!geminiKey(ctx.env)) return;
+  const web = ideas.filter((i) => i.source === "Blog" || i.source === "Pinterest");
+  const unknown = web.filter((i) => !verdicts.has(i.id)).slice(0, 60);
+  if (unknown.length) {
+    try {
+      const keep = await pickSingleSetups(unknown.map((i) => ({ id: i.id, title: i.title, text: texts[i.id] || "" })), { env: ctx.env, fetchImpl: ctx.fetchImpl });
+      for (const i of unknown) verdicts.set(i.id, keep.has(i.id));
+      if (verdicts.size > 5000) verdicts.clear();
+    } catch (e) {
+      console.warn("Checking for single setups:", e.message); // keep what the title filter allowed
+      return;
+    }
+  }
+  for (let n = ideas.length - 1; n >= 0; n--) if (verdicts.get(ideas[n].id) === false) ideas.splice(n, 1);
+}
+
 // ---------- combine ----------
 async function findIdeas({ props = [], tags = [] }, opts = {}) {
   const ctx = {
@@ -250,6 +275,7 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
 
   const seen = new Set();
   const ideas = [];
+  const texts = {};
   for (const batch of await Promise.all(jobs)) {
     for (const item of batch.flat()) {
       if (seen.has(item.id)) continue;
@@ -260,10 +286,12 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
       const uses = props.filter((p) => matches(text, p));
       if (!uses.length) continue;
       const matchedTags = tags.filter((t) => matches(text, t)).map((t) => t.toLowerCase());
-      const { text: _drop, ...rest } = item;
+      const { text: about, ...rest } = item;
+      texts[item.id] = about;
       ideas.push({ ...rest, uses, tags: matchedTags });
     }
   }
+  await keepSingleSetups(ideas, texts, ctx);
   ideas.sort((a, b) => (b.uses.length * 2 + b.tags.length * 3) - (a.uses.length * 2 + a.tags.length * 3));
   const top = ideas.slice(0, 24);
   await Promise.all(top.filter((i) => !i.thumbnail).map(async (i) => { i.thumbnail = await previewImage(i.url, ctx); }));
@@ -272,6 +300,7 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
 
 function clearCache() {
   cache.clear();
+  verdicts.clear();
   imageCache.clear();
   redditToken = null;
 }
