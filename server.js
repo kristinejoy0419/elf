@@ -26,6 +26,7 @@ try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("
 
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
+const inspo = require("./server/inspo");
 const { suggestIdeas, geminiKey, callGemini } = require("./server/ai");
 let aiStatusCache = null;
 
@@ -178,6 +179,31 @@ async function api(req, res, url) {
 
   // Everything below (your saved planner) needs a signed-in person when login is turned on.
   if (loginOn() && !user) return json(res, 401, { error: "Please sign in" });
+
+  // Inspo screenshots, kept per person outside the planner.
+  const insp = url.pathname.match(/^\/api\/inspo\/([a-f0-9]{16})$/);
+  if (route === "POST /api/inspo" || insp) {
+    if (!user) return json(res, 401, { error: "Please sign in" });
+    if (route === "POST /api/inspo") {
+      const body = await readJSON(req, 1024 * 1024);
+      const saved = (await accounts.loadState(user)) || {};
+      try {
+        return json(res, 200, { id: await inspo.addInspo(user, body && body.image, (saved.inspo || []).length) });
+      } catch (e) {
+        if (e.status) return json(res, e.status, { error: e.code });
+        throw e;
+      }
+    }
+    if (req.method === "GET") {
+      const buf = await inspo.getInspo(user, insp[1]);
+      if (!buf) return json(res, 404, { error: "Not found" });
+      return send(res, 200, "image/jpeg", buf, { "Cache-Control": "private, max-age=31536000, immutable" });
+    }
+    if (req.method === "DELETE") {
+      await inspo.deleteInspo(user, insp[1]);
+      return json(res, 200, { ok: true });
+    }
+  }
 
   if (route === "GET /api/state") {
     if (!user) return json(res, 200, { state: null, mode: "browser" });

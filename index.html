@@ -29,6 +29,7 @@
       <a href="#shelf">Shelf</a>
       <a href="#ideas">Ideas</a>
       <a href="#calendar">Calendar</a>
+      <a href="#inspo">Inspo</a>
     </nav>
     </div>
   </header>
@@ -104,6 +105,20 @@
       <div class="week" id="week"></div>
     </div>
     <p class="muted">Finished days can hold a photo and a comment from your kid. Ideas your kid liked rank higher next time.</p>
+  </section>
+
+  <section class="stack" id="inspo">
+    <div class="section-head">
+      <h2 class="h2">4. Inspo</h2>
+      <div class="inline">
+        <input id="inspo-file" class="sr-only" type="file" accept="image/*" multiple>
+        <label class="btn sm" for="inspo-file" id="inspo-add">Add screenshots</label>
+      </div>
+    </div>
+    <div class="card inspo-card">
+      <div class="inspo-grid" id="inspo-list"></div>
+    </div>
+    <p class="muted" id="inspo-msg" role="status"></p>
   </section>
 </main>
 

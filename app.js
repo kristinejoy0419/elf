@@ -20,6 +20,7 @@
     seen: [], // ideas already shown at the top of the list, so the next Generate puts new ones first
     shownAI: [], // titles of AI ideas already suggested, so AI comes up with different ones
     round: 0, // how many times Generate was pressed; varies the web searches
+    inspo: [], // saved screenshots: { id, note, at }; the pictures live on the server
   };
 
   // Where your data lives: this browser, or your account on the app's server once you sign in.
@@ -488,6 +489,41 @@
     }));
   }
 
+  // Change a finished day's photo or what your kid said, with Save and Cancel.
+  function editDay(key, idx) {
+    const it = (state.schedule[key] || [])[idx];
+    const idea = it && getIdea(it.id);
+    if (!idea) return;
+    const draft = { photo: it.photo || null, comment: it.comment || "" };
+    const preview = el("div", { class: "edit-photo" });
+    const showPhoto = () => preview.replaceChildren(draft.photo
+      ? el("img", { src: draft.photo, alt: "Photo of " + idea.title })
+      : el("div", { class: "shot" }, "No photo yet"));
+    showPhoto();
+    const fileId = "edit-photo-" + key + "-" + idx;
+    const day = new Date(key + "T00:00:00");
+    openPicker(idea.title + " · " + day.toLocaleDateString(undefined, { month: "short", day: "numeric" }), [
+      preview,
+      el("div", { class: "inline" },
+        el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
+          onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => { if (photo) { draft.photo = photo; showPhoto(); } }) }),
+        el("label", { class: "ghost upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), "Choose photo"),
+        el("button", { class: "linkish", type: "button", onclick: () => { draft.photo = null; showPhoto(); } }, "Remove photo")),
+      el("label", { class: "muted", for: "edit-comment" }, "What did your kid say?"),
+      el("input", { id: "edit-comment", class: "field", value: draft.comment, placeholder: "e.g. He's hiding in the cereal!",
+        oninput: (e) => { draft.comment = e.target.value; } }),
+      el("div", { class: "inline" },
+        el("button", { class: "btn sm", type: "button", onclick: () => {
+          Object.assign(state.schedule[key][idx], { photo: draft.photo, comment: draft.comment.trim().slice(0, 300), done: true });
+          save(); renderWeek(); if ($("#recap").open) renderRecap(); if (state.generated) renderIdeas();
+          $("#picker").close();
+        } }, "Save"),
+        el("button", { class: "linkish", type: "button", onclick: () => {
+          state.schedule[key][idx].done = false; save(); renderWeek(); if ($("#recap").open) renderRecap(); $("#picker").close();
+        } }, "Not done yet"))
+    ]);
+  }
+
   function renderScheduled(key, it, idx) {
     const idea = getIdea(it.id);
     if (!idea) return null;
@@ -500,16 +536,13 @@
       el("div", { class: "chips" },
         it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
       idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
-      el("div", { class: "photo-btn" },
-        el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
-          onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => update({ photo, done: true })) }),
-        el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), it.photo ? "Change photo" : "Upload completed day")),
       it.done
-        ? el("div", { class: "stack-sm" },
-            el("label", { class: "muted", for: "c-" + fileId }, "What did your kid say?"),
-            el("input", { id: "c-" + fileId, class: "field", value: it.comment || "",
-              onchange: (e) => update({ comment: e.target.value.trim() }) }))
-        : el("button", { class: "ghost", type: "button", onclick: () => update({ done: true }) }, "Mark done"),
+        ? el("button", { class: "ghost", type: "button", onclick: () => editDay(key, idx) }, "Edit photo or reaction")
+        : el("div", { class: "photo-btn" },
+            el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
+              onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => { if (photo) { update({ photo, done: true }); editDay(key, idx); } }) }),
+            el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")),
+      it.done ? null : el("button", { class: "ghost", type: "button", onclick: () => { update({ done: true }); editDay(key, idx); } }, "Mark done"),
       el("button", { class: "linkish", type: "button",
         onclick: () => { state.schedule[key].splice(idx, 1); if (!state.schedule[key].length) delete state.schedule[key]; save(); renderWeek(); } },
         "Remove"));
@@ -529,19 +562,20 @@
   }
 
   // Resize photos so they fit comfortably in browser storage.
-  function shrink(file) {
+  function shrink(file, size = 480, quality = 0.7, limit = 120000) {
     return new Promise((resolve) => {
       const img = new Image();
+      img.onerror = () => resolve(null);
       img.onload = () => {
-        const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+        const scale = Math.min(1, size / Math.max(img.width, img.height));
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * scale);
         c.height = Math.round(img.height * scale);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(img.src);
         // Aim for about 50 KB, so a whole season of photos stays small.
-        let out = c.toDataURL("image/jpeg", 0.7);
-        if (out.length > 120000) out = c.toDataURL("image/jpeg", 0.5);
+        let out = c.toDataURL("image/jpeg", quality);
+        if (out.length > limit) out = c.toDataURL("image/jpeg", 0.5);
         resolve(out);
       };
       img.src = URL.createObjectURL(file);
@@ -638,6 +672,12 @@
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
+    $("#inspo-add").addEventListener("click", (e) => {
+      if (mode === "account") return;
+      e.preventDefault();
+      showSignIn("Sign in to save inspo screenshots. What you've made so far comes with you.");
+    });
+    $("#inspo-file").addEventListener("change", (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) addInspo(files); });
     $("#signin-close").addEventListener("click", hideSignIn);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
@@ -657,7 +697,63 @@
   }
   if ("ResizeObserver" in window) new ResizeObserver(matchBoxes).observe($(".ideas-card"));
 
-  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
+  // ---------- Inspo ----------
+  // Screenshots saved as ideas for later. They need an account, since the pictures are kept on the server.
+  function renderInspo() {
+    const list = $("#inspo-list");
+    const items = (state.inspo || []).slice().reverse();
+    $("#inspo-msg").textContent = items.length ? "" : "";
+    if (!items.length) {
+      list.replaceChildren(el("div", { class: "empty" }, "Save screenshots of setups you love from Instagram, Pinterest or anywhere. Tap “Add screenshots” and pick them from your photos."));
+      return;
+    }
+    list.replaceChildren(...items.map((it) => el("article", { class: "inspo-item" },
+      el("a", { href: "/api/inspo/" + it.id, target: "_blank", rel: "noopener" },
+        el("img", { class: "inspo-shot", src: "/api/inspo/" + it.id, alt: it.note || "Saved screenshot", loading: "lazy" })),
+      el("input", { class: "field inspo-note", value: it.note || "", placeholder: "Add a note", "aria-label": "Note",
+        onchange: (e) => { it.note = e.target.value.trim().slice(0, 200); save(); } }),
+      el("div", { class: "actions" },
+        el("button", { class: "btn sm", type: "button", onclick: () => pickDay(inspoIdea(it)) }, "Schedule"),
+        el("button", { class: "ghost", type: "button", onclick: () => removeInspo(it) }, "Remove")))));
+  }
+  function inspoIdea(it) {
+    const id = "inspo-" + it.id;
+    let idea = state.custom.find((c) => c.id === id);
+    if (!idea) {
+      idea = { id, mine: true, source: "Inspo", title: "", needs: [], steps: [], tags: [], minutes: 0, rating: 0, inspo: it.id };
+      state.custom.push(idea);
+    }
+    idea.title = it.note || "Idea from my inspo";
+    return idea;
+  }
+  async function removeInspo(it) {
+    try { await fetch("/api/inspo/" + it.id, { method: "DELETE" }); } catch (e) { /* removed from the list anyway */ }
+    state.inspo = state.inspo.filter((x) => x.id !== it.id);
+    save(); renderInspo();
+  }
+  async function addInspo(files) {
+    const msg = $("#inspo-msg");
+    let added = 0;
+    for (const [n, file] of files.entries()) {
+      msg.textContent = "Saving " + (n + 1) + " of " + files.length + "…";
+      const image = await shrink(file, 1080, 0.75, 600000);
+      if (!image) continue;
+      try {
+        const res = await fetch("/api/inspo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }) });
+        if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { msg.textContent = data.error === "too-many-inspo" ? "Your inspo is full. Remove a few to add more." : "Couldn't save that screenshot. Try again."; return; }
+        state.inspo.push({ id: data.id, note: "", at: Date.now() });
+        added++;
+        save(); renderInspo();
+      } catch (e) {
+        msg.textContent = "Couldn't reach the app. Check your connection and try again."; return;
+      }
+    }
+    msg.textContent = added ? "Saved " + added + " screenshot" + (added === 1 ? "" : "s") + "." : "";
+  }
+
+  function renderAll() { renderInspo(); renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
@@ -699,8 +795,8 @@
     const cells = Array.from({ length: lead }, () => null);
     for (let d = 1; d <= count; d++) {
       const date = new Date(first.getFullYear(), first.getMonth(), d);
-      const items = (state.schedule[iso(date)] || []).map((it) => ({ it, idea: getIdea(it.id) })).filter((x) => x.idea);
-      cells.push({ day: d, items });
+      const items = (state.schedule[iso(date)] || []).map((it, idx) => ({ it, idx, idea: getIdea(it.id) })).filter((x) => x.idea);
+      cells.push({ day: d, key: iso(date), items });
     }
     while (cells.length % 7) cells.push(null);
     return cells;
@@ -725,7 +821,9 @@
         if (!c) return el("div", { class: "recap-cell empty-cell" });
         const pic = c.items.find((x) => x.it.photo);
         const main = pic || c.items[0];
-        return el("div", { class: "recap-cell" + (pic ? " has-photo" : "") },
+        const edit = main && main.it.done ? () => editDay(c.key, main.idx) : null;
+        return el(edit ? "button" : "div", { class: "recap-cell" + (pic ? " has-photo" : "") + (edit ? " editable" : ""), type: edit ? "button" : null,
+          title: edit ? "Edit photo or reaction" : null, onclick: edit },
           el("div", { class: "recap-day" }, String(c.day)),
           pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
           main ? el("div", { class: "recap-name" }, main.idea.title) : null,

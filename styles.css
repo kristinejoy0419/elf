@@ -161,12 +161,12 @@ section[id] { scroll-margin-top: 20px; }
 main > section > .section-head .h2 { color: #fff; }
 
 /* the Calendar tab jumps to a screen that shows only the calendar */
-#calendar { min-height: calc(100vh - 20px); }
+body.calendar-only #calendar { min-height: calc(100vh - 20px); }
 
 /* "+ Add idea" and "Upload completed day" in each day: same width and height */
 .day-btn { width: 100%; min-height: 76px; justify-content: center; text-align: center; line-height: 1.25; }
 /* Calendar button shows just the calendar. */
-body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .preview-bar { display: none; }
+body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only #inspo, body.calendar-only .preview-bar { display: none; }
 
 /* On phones the 25 days are one sideways reel you swipe through; computers show the calendar grid. */
 @media (max-width: 640px) {
@@ -174,3 +174,14 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
   .week-card { scroll-snap-type: x proximity; }
   .day { scroll-snap-align: start; border-bottom: 0; }
 }
+
+/* Inspo screenshots */
+.inspo-card { padding: 14px; }
+.inspo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.inspo-item { display: flex; flex-direction: column; gap: 8px; }
+.inspo-shot { width: 100%; height: 240px; object-fit: cover; object-position: top; border-radius: 10px; background: #F3EDE0; display: block; }
+.inspo-note { padding: 6px 8px; font-size: 13px; }
+
+/* Editing a finished day */
+.edit-photo img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #F3EDE0; display: block; }
+.recap-cell.editable { cursor: pointer; font: inherit; text-align: inherit; color: inherit; }
