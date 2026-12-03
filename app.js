@@ -91,8 +91,11 @@
     return n;
   }
   const norm = (s) => s.toLowerCase().trim().replace(/s$/, "").replace(/e$/, "");
+  // Paper, a pen and scissors are in every home, so ideas can use them without you listing them.
+  const BASICS = ["paper", "pen", "pencil", "marker", "scissors", "note", "sign"];
   function hasProp(need) {
     const n = norm(need);
+    if (BASICS.some((b) => norm(b) === n)) return true; // exact, so "toilet paper" still counts as a prop
     return state.props.some((p) => {
       const q = norm(p);
       return q.includes(n) || n.includes(q);
@@ -329,7 +332,7 @@
   function rankedAI() {
     const avoid = dislikes();
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t))).map((idea) => ({ idea }));
+    return state.ai.filter((i) => !used.has(i.id) && !i.tags.some((t) => avoid.includes(t)) && i.needs.every(hasProp)).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
     return el("article", { class: "idea ai" },
@@ -350,7 +353,7 @@
     const liked = likedTags();
     const interests = interestWords();
     return feed.ideas
-      .filter((i) => !avoid.some((a) => i.title.toLowerCase().includes(a)))
+      .filter((i) => !avoid.some((a) => i.title.toLowerCase().includes(a)) && (i.needs || []).every(hasProp))
       .map((idea) => {
         let score = idea.uses.length * 2;
         for (const t of idea.tags) { if (interests.includes(t)) score += 3; score += liked[t] || 0; }
@@ -415,11 +418,15 @@
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
-    const order = mixIdeas([
+    // Inspo other moms shared comes first, then ideas with a picture, then ideas without one.
+    // Each group is mixed on its own so neighbors still vary.
+    const all = [
       ...ai.map((r, i) => ({ kind: "ai", r, main: mainProp(r.idea.needs), source: "AI", score: 30 - i })),
       ...web.map((r, i) => ({ kind: "web", r, main: mainProp(r.idea.uses), source: r.idea.source, score: 20 + r.score - i * 0.5 })),
       ...ranked.map((r, i) => ({ kind: "built", r, main: mainProp(r.have), source: "Built-in", score: 15 + r.score - i * 0.5 }))
-    ]);
+    ];
+    const group = (x) => x.r.idea.source === "Another mom" ? 0 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
+    const order = [0, 1, 2].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
     list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
   }
@@ -450,6 +457,7 @@
 
   function renderBuiltIn({ idea, have }) {
     return el("article", { class: "idea" },
+        idea.image ? el("img", { class: "shot", src: idea.image, alt: "", loading: "lazy" }) : null,
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
           el("span", { class: "tag" + (idea.mine ? " mine-tag" : "") }, idea.mine ? "Your idea" : "Elf planner"),

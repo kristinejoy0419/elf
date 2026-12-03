@@ -24,7 +24,7 @@ loadEnv(path.join(__dirname, ".env"));
 // Render puts secret files in /etc/secrets. Read every one, whatever it's named.
 try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("/etc/secrets", f)); } catch (e) { /* not on Render */ }
 
-const { findIdeas, matches } = require("./server/feed");
+const { findIdeas, matches, haveAll } = require("./server/feed");
 const accounts = require("./server/accounts");
 const inspo = require("./server/inspo");
 const pool = require("./server/pool");
@@ -153,7 +153,7 @@ async function api(req, res, url) {
     const result = await findIdeas({ props, tags: list(url.searchParams.get("tags")) }, { round: url.searchParams.get("round") });
     // Add a few screenshots other moms saved that use these props.
     try {
-      const shared = await pool.matching(props, user, { matches });
+      const shared = await pool.matching(props, user, { matches, haveAll });
       result.ideas = shared.concat(result.ideas || []);
     } catch (e) { console.warn("Shared inspo:", e.message); }
     return json(res, 200, result);
@@ -258,6 +258,14 @@ const server = http.createServer(async (req, res) => {
       console.error(e);
       return json(res, e.status || 500, { error: e.status ? e.message : "Something went wrong" });
     }
+  }
+  // Pictures for the built-in ideas.
+  const pic = url.pathname.match(/^\/idea-pics\/([a-z0-9-]+\.jpg)$/);
+  if (pic && req.method === "GET") {
+    return fs.readFile(path.join(__dirname, "idea-pics", pic[1]), (err, data) => {
+      if (err) return send(res, 404, "text/plain", "Not found");
+      send(res, 200, "image/jpeg", data, { "Cache-Control": "public, max-age=604800" });
+    });
   }
   const file = STATIC[url.pathname];
   if (req.method !== "GET" || !file) return send(res, 404, "text/plain", "Not found");

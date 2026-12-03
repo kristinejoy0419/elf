@@ -34,9 +34,9 @@ function buildPrompt(profile) {
     "Mix it up: each setup should center on a different one of their props, so no two lean on the same item.",
     "",
     "Suggest 4 NEW setups, different from the ones above. Lean toward what the kid reacted well to,",
-    "and away from anything the notes say to avoid. Each must use only the listed props plus common",
-    "household items (paper, tape, string, scissors). Keep them safe for young kids.",
-    "Each item: title (short), needs (which of their listed props it uses, exact names), steps (2 to 4 short steps),",
+    "and away from anything the notes say to avoid. Each must use ONLY the listed props, plus paper, a pen and",
+    "scissors. Never use anything else, not even common household items they didn't list. Keep them safe for young kids.",
+    "Each item: title (short), needs (every listed prop it uses, exact names), steps (2 to 4 short steps),",
     "minutes (number), tags (lowercase interests from the list above that it fits, may be empty), why (one short",
     "sentence on why it suits this kid)."
   ].join("\n");
@@ -168,15 +168,25 @@ async function pickSingleSetups(items, opts = {}) {
       "Good examples (yes): \"Elf Hanging by a Tape-Measure: A Fun and Silly Elf Idea\" (the elf dangles from a",
       "pulled-out tape measure), and \"Elf on the Shelf Idea: Spiderman!\" (the elf dressed up and posed as Spiderman).",
       "Each names one scene, and the elf is actually set up in it.",
-      "Reply with JSON only: the numbers of the results that are yes.",
+      "For each yes, also list every item a parent would need to copy the scene (needs: plain lowercase",
+      "words like \"string\", \"toilet paper\", \"mini marshmallows\"; leave out the elf itself).",
+      "Reply with JSON only: one entry per yes result, with its number (n) and needs.",
       "",
       ...lines
     ].join("\n") }] }],
-    generationConfig: { responseMimeType: "application/json", responseSchema: { type: "ARRAY", items: { type: "INTEGER" } }, temperature: 0 }
+    generationConfig: { responseMimeType: "application/json", temperature: 0, responseSchema: { type: "ARRAY", items: {
+      type: "OBJECT", properties: { n: { type: "INTEGER" }, needs: { type: "ARRAY", items: { type: "STRING" } } }, required: ["n", "needs"] } } }
   }, Object.assign({ timeoutMs: 25000 }, opts));
   const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
   const keep = JSON.parse(text);
-  return new Set((Array.isArray(keep) ? keep : []).map(Number).filter((n) => items[n]).map((n) => items[n].id));
+  // Returns a Map of kept result id -> the items it needs (empty when Gemini didn't say).
+  const out = new Map();
+  for (const k of Array.isArray(keep) ? keep : []) {
+    const n = Number(typeof k === "object" && k ? k.n : k);
+    if (!items[n]) continue;
+    out.set(items[n].id, (k && Array.isArray(k.needs) ? k.needs : []).map((x) => clip(x, 40).toLowerCase()).filter(Boolean).slice(0, 8));
+  }
+  return out;
 }
 
 async function suggestIdeas(profile, { env = process.env, fetchImpl = globalThis.fetch } = {}) {

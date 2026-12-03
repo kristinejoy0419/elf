@@ -219,7 +219,12 @@ async function previewImage(pageUrl, ctx) {
 // ---------- one setup per result ----------
 // With a Gemini key, AI reads each web result (YouTube, Pinterest, blogs, Reddit) and keeps only those showing one
 // specific elf scene. Answers are remembered per result, so each is judged once.
-const verdicts = new Map(); // idea id -> true (single setup) or false
+const verdicts = new Map(); // idea id -> false (not a single setup), or the items it needs
+// Paper, a pen and scissors are in every home, so ideas can use them without listing them.
+const BASICS = ["paper", "pen", "pencil", "marker", "scissors", "note", "sign"];
+function haveAll(needs, props) {
+  return needs.every((n) => BASICS.some((b) => norm(n) === norm(b)) || props.some((p) => matches(n, p) || matches(p.toLowerCase(), n)));
+}
 async function keepSingleSetups(ideas, texts, ctx) {
   if (!geminiKey(ctx.env)) return;
   const web = ideas;
@@ -227,14 +232,19 @@ async function keepSingleSetups(ideas, texts, ctx) {
   if (unknown.length) {
     try {
       const keep = await pickSingleSetups(unknown.map((i) => ({ id: i.id, title: i.title, text: texts[i.id] || "" })), { env: ctx.env, fetchImpl: ctx.fetchImpl });
-      for (const i of unknown) verdicts.set(i.id, keep.has(i.id));
+      for (const i of unknown) verdicts.set(i.id, keep.has(i.id) ? keep.get(i.id) : false);
       if (verdicts.size > 5000) verdicts.clear();
     } catch (e) {
       console.warn("Checking for single setups:", e.message); // keep what the title filter allowed
       return;
     }
   }
-  for (let n = ideas.length - 1; n >= 0; n--) if (verdicts.get(ideas[n].id) === false) ideas.splice(n, 1);
+  // Only ideas you have everything for. When Gemini named what a scene needs, check all of it.
+  for (let n = ideas.length - 1; n >= 0; n--) {
+    const v = verdicts.get(ideas[n].id);
+    if (v === false || (Array.isArray(v) && v.length && !haveAll(v, ctx.props || []))) ideas.splice(n, 1);
+    else if (Array.isArray(v) && v.length) ideas[n].needs = v;
+  }
 }
 
 // ---------- combine ----------
@@ -242,7 +252,8 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
   const ctx = {
     fetchImpl: opts.fetchImpl || globalThis.fetch,
     env: opts.env || process.env,
-    now: opts.now || Date.now
+    now: opts.now || Date.now,
+    props
   };
   const sources = {};
   const jobs = [];
@@ -313,4 +324,4 @@ function clearCache() {
   redditToken = null;
 }
 
-module.exports = { findIdeas, clearCache, propKeys, matches, metaImage, isRoundup, decodeEntities };
+module.exports = { findIdeas, clearCache, propKeys, matches, haveAll, metaImage, isRoundup, decodeEntities };
