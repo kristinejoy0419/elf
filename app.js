@@ -48,9 +48,12 @@
     return withDefaults();
   }
   let saveTimer = null;
+  let dirty = false; // changes here that the server doesn't have yet
+  let edits = 0;
   function save() {
     if (mode === "preview") return; // trying it out before signing in: nothing is kept
     if (mode === "account") {
+      dirty = true; edits++;
       // Save to your account a moment after the last change, so typing doesn't send a request per key.
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveToAccount, 600);
@@ -59,9 +62,52 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { console.warn("Could not save (storage full or blocked).", e); }
   }
+  // Two devices (or an old tab) can both have the planner open. Each save says which version it
+  // started from; if the server has a newer one, the two are combined so nothing is lost
+  // (a photo or comment added on either device is kept), then saved again.
+  function unionBy(a, b, key) {
+    const out = (b || []).slice();
+    for (const x of a || []) { const i = out.findIndex((y) => key(y) === key(x)); if (i < 0) out.push(x); else out[i] = x; }
+    return out;
+  }
+  function mergeStates(local, server) {
+    const out = Object.assign({}, server, local, { rev: server.rev });
+    const schedule = JSON.parse(JSON.stringify(server.schedule || {}));
+    for (const [day, items] of Object.entries(local.schedule || {})) {
+      const list = schedule[day] = schedule[day] || [];
+      for (const it of items) {
+        const same = list.find((x) => x.id === it.id);
+        if (!same) { list.push(it); continue; }
+        same.photo = it.photo || same.photo || null;
+        same.comment = it.comment || same.comment || "";
+        same.done = !!(it.done || same.done);
+      }
+    }
+    out.schedule = schedule;
+    out.custom = unionBy(local.custom, server.custom, (x) => x.id);
+    out.inspo = unionBy(local.inspo, server.inspo, (x) => x.id);
+    for (const k of ["hidden", "hiddenTitles", "seen", "shownAI"]) out[k] = [...new Set([...(server[k] || []), ...(local[k] || [])])];
+    out.saved = Object.assign({}, server.saved, local.saved);
+    return withDefaults(out);
+  }
+  // Take the server's newer copy: as is when nothing here is unsaved, combined otherwise.
+  function adoptServer(serverState) {
+    state = dirty ? mergeStates(state, serverState) : withDefaults(serverState);
+    state.weekOffset = 0;
+    renderAll();
+  }
+  let saving = false;
   async function saveToAccount() {
+    if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(saveToAccount, 400); return; }
+    saving = true;
     try {
+      const sentEdits = edits;
       const res = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) });
+      if (res.status === 409) {
+        const data = await res.json().catch(() => ({}));
+        if (data.state) { adoptServer(data.state); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveToAccount, 50); }
+        return;
+      }
       if (res.status === 401) return showSignIn("You were signed out. Sign in again to keep saving.");
       if (res.status === 413) {
         const why = ((await res.json().catch(() => ({}))).error) || "";
@@ -70,11 +116,24 @@
           : "Not saved: that photo is too large. Try a different one.");
       }
       if (!res.ok) throw new Error("status " + res.status);
+      const data = await res.json().catch(() => ({}));
+      if (data.rev) state.rev = data.rev;
+      if (edits === sentEdits) dirty = false;
       setSaveNote("");
     } catch (e) {
       setSaveNote("Couldn't save just now. We'll try again on your next change.");
+    } finally {
+      saving = false;
     }
   }
+  // Coming back to this tab: pick up anything saved on another device in the meantime.
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || mode !== "account") return;
+    try {
+      const data = await (await fetch("/api/state")).json();
+      if (data.state && (data.state.rev || 0) > (state.rev || 0)) adoptServer(data.state);
+    } catch (e) { /* offline: keep what's here */ }
+  });
   function setSaveNote(text) {
     const n = document.getElementById("save-note");
     if (n) n.textContent = text;
@@ -94,10 +153,13 @@
   }
   const norm = (s) => s.toLowerCase().trim().replace(/s$/, "").replace(/e$/, "");
   // Paper, a pen and scissors are in every home, so ideas can use them without you listing them.
-  const BASICS = ["paper", "pen", "pencil", "marker", "scissors", "note", "sign"];
+  const BASICS = ["paper", "pen", "pencil", "scissors", "note", "sign"];
+  // "Craft supplies" covers the usual craft-drawer things.
+  const CRAFT = ["googly eye", "pipe cleaner", "pom pom", "popsicle stick", "paint", "glitter", "glue", "felt", "ribbon", "construction paper", "craft stick", "stickers"];
   function hasProp(need) {
     const n = norm(need);
     if (BASICS.some((b) => norm(b) === n)) return true; // exact, so "toilet paper" still counts as a prop
+    if (state.props.some((p) => /craft/i.test(p)) && CRAFT.some((c) => n.includes(norm(c)))) return true;
     return state.props.some((p) => {
       const q = norm(p);
       return q.includes(n) || n.includes(q);
@@ -337,7 +399,7 @@
     return state.ai.filter((i) => !used.has(i.id) && !isHidden(i) && !i.tags.some((t) => avoid.includes(t)) && i.needs.every(hasProp)).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
-    return el("article", { class: "idea ai" }, hideIdea(idea),
+    return el("article", { class: "idea ai", "data-id": idea.id }, hideIdea(idea),
       el("h3", {}, idea.title),
       el("div", { class: "chips" },
         el("span", { class: "tag ai-tag" }, "AI idea"),
@@ -401,7 +463,7 @@
   const isHidden = (idea) => (state.hidden || []).includes(idea.id) || (state.hiddenTitles || []).includes(String(idea.title || "").trim().toLowerCase());
 
   function renderWebIdea(idea) {
-    return el("article", { class: "idea" }, hideIdea(idea),
+    return el("article", { class: "idea", "data-id": idea.id }, hideIdea(idea),
       idea.thumbnail
         ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
             onerror: (e) => e.target.replaceWith(el("div", { class: "shot" }, idea.source + " post")) })
@@ -426,7 +488,8 @@
       return;
     }
     const ranked = rankedIdeas();
-    const web = rankedWeb();
+    // Web results are filler: with 8 or more built-in ideas you can make, only shared inspo comes from the feed.
+    const web = rankedWeb().filter((r) => ranked.length < 8 || r.idea.source === "Another mom");
     const ai = rankedAI();
     const n = state.props.length;
     const counts = [];
@@ -454,7 +517,11 @@
     const group = (x) => x.r.idea.source === "Another mom" ? 0 : x.r.idea.source === "Pinterest" ? 3 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
     const order = [0, 1, 2, 3].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
-    list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
+    const more = el("article", { class: "idea more-tile" },
+      el("h3", {}, "Want more?"),
+      el("p", { class: "muted" }, "Get a fresh batch of ideas for your props."),
+      el("button", { class: "btn sm", type: "button", onclick: () => { $("#generate").click(); $(".ideas-card").scrollTo({ left: 0, behavior: "smooth" }); } }, "Generate more"));
+    list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)), more);
   }
 
   // Mix the list so neighbors use different props and come from different places, put ideas
@@ -482,8 +549,8 @@
   }
 
   function renderBuiltIn({ idea, have }) {
-    return el("article", { class: "idea" }, hideIdea(idea),
-        idea.image ? el("img", { class: "shot", src: idea.image, alt: "", loading: "lazy" }) : null,
+    return el("article", { class: "idea", "data-id": idea.id }, hideIdea(idea),
+        idea.image ? el("img", { class: "shot whole", src: idea.image, alt: "", loading: "lazy" }) : null,
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
           el("span", { class: "tag" + (idea.mine ? " mine-tag" : "") }, idea.mine ? "Your idea" : "Elf planner"),
@@ -565,7 +632,7 @@
     const update = (patch) => { Object.assign(state.schedule[key][idx], patch); save(); renderWeek(); if (state.generated) renderIdeas(); };
     const fileId = "photo-" + key + "-" + idx;
     return el("div", { class: "sched" },
-      el("strong", {}, idea.title),
+      el("button", { class: "idea-link", type: "button", onclick: () => showIdea(idea) }, idea.title),
       it.photo ? el("img", { src: it.photo, alt: "Photo of " + idea.title }) : null,
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
       el("div", { class: "chips" },
@@ -581,6 +648,25 @@
       el("button", { class: "linkish", type: "button",
         onclick: () => { state.schedule[key].splice(idx, 1); if (!state.schedule[key].length) delete state.schedule[key]; save(); renderWeek(); } },
         "Remove"));
+  }
+
+  // From the calendar back to the idea's card, or its details when it isn't in the list right now.
+  function showIdea(idea) {
+    document.body.classList.remove("calendar-only");
+    const card = [...document.querySelectorAll("#idea-list .idea")].find((c) => c.dataset.id === idea.id);
+    if (card) {
+      $("#ideas").scrollIntoView({ behavior: "smooth" });
+      const box = $(".ideas-card");
+      box.scrollTo({ left: card.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - 8, behavior: "smooth" });
+      card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+      return;
+    }
+    openPicker(idea.title, [
+      idea.image || idea.thumbnail ? el("img", { class: "shot whole", src: idea.image || idea.thumbnail, alt: "" }) : null,
+      (idea.steps || []).length ? el("ol", { class: "steps" }, ...idea.steps.map((t) => el("li", {}, t))) : null,
+      (idea.needs || []).length ? el("div", { class: "muted" }, "Uses: " + idea.needs.join(", ")) : null,
+      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open the original") : null
+    ].filter(Boolean));
   }
 
   function cameraIcon() {

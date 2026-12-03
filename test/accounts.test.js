@@ -60,7 +60,15 @@ test("sign in, save and load your planner, sign out", async (t) => {
   assert.strictEqual((await (await realFetch(base + "/api/state", { headers: auth })).json()).state, null);
   const put = await realFetch(base + "/api/state", { method: "PUT", headers: Object.assign({}, jsonHeaders, auth), body: JSON.stringify({ state: { props: ["Glitter"] } }) });
   assert.strictEqual(put.status, 200);
-  assert.deepStrictEqual((await (await realFetch(base + "/api/state", { headers: auth })).json()).state, { props: ["Glitter"] });
+  assert.deepStrictEqual(await put.json(), { ok: true, rev: 1 });
+  assert.deepStrictEqual((await (await realFetch(base + "/api/state", { headers: auth })).json()).state, { props: ["Glitter"], rev: 1 });
+
+  // A save from an older copy (another device) is refused with the newer one, so nothing is overwritten.
+  const stale = await realFetch(base + "/api/state", { method: "PUT", headers: Object.assign({}, jsonHeaders, auth), body: JSON.stringify({ state: { props: ["Old"] } }) });
+  assert.strictEqual(stale.status, 409);
+  assert.deepStrictEqual((await stale.json()).state, { props: ["Glitter"], rev: 1 });
+  const next = await realFetch(base + "/api/state", { method: "PUT", headers: Object.assign({}, jsonHeaders, auth), body: JSON.stringify({ state: { props: ["Glitter", "Tape"], rev: 1 } }) });
+  assert.deepStrictEqual(await next.json(), { ok: true, rev: 2 });
 
   const formPost = await realFetch(base + "/api/state", { method: "PUT", headers: Object.assign({ "Content-Type": "text/plain" }, auth), body: "{}" });
   assert.strictEqual(formPost.status, 415, "only JSON is accepted");

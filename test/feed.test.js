@@ -233,3 +233,11 @@ test("haveAll: an idea needs every item, apart from paper, pens and scissors", (
   assert.ok(!haveAll(["string", "tortilla"], ["String or yarn", "Toy cars"]));
   assert.ok(!haveAll(["toilet paper"], ["Books"]), "toilet paper is a prop, not plain paper");
 });
+
+test("haveAll: craft supplies cover googly eyes and pipe cleaners; markers must be listed", () => {
+  const { haveAll } = require("../server/feed");
+  assert.ok(haveAll(["googly eyes", "pipe cleaners"], ["Craft supplies"]));
+  assert.ok(!haveAll(["googly eyes"], ["Books"]));
+  assert.ok(!haveAll(["marker"], ["Books"]));
+  assert.ok(haveAll(["marker"], ["Markers"]));
+});

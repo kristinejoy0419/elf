@@ -243,8 +243,13 @@ async function api(req, res, url) {
     if (!body || typeof body.state !== "object") return json(res, 400, { error: "No state" });
     const problem = photoProblem(body.state);
     if (problem) return json(res, 413, { error: problem });
+    // Each save names the version it started from. If another device saved since, send back the
+    // newer one so the browser can combine them instead of overwriting (photos were being lost).
+    const current = await accounts.loadState(user);
+    if (current && (current.rev || 0) !== (Number(body.state.rev) || 0)) return json(res, 409, { error: "newer", state: current });
+    body.state.rev = (Number(body.state.rev) || 0) + 1;
     await accounts.saveState(user, body.state);
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, rev: body.state.rev });
   }
   return json(res, 404, { error: "Not found" });
 }

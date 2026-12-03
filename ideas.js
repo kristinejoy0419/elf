@@ -4,7 +4,8 @@ window.ELF_COMMON_PROPS = [
   "Toilet paper", "Tape", "String or yarn", "Paper & crayons", "Books", "Stuffed animals",
   "Toy cars", "LEGO bricks", "Mini marshmallows", "Cereal", "Flour or sugar", "Bowls & cups",
   "Cotton balls", "Sticky notes", "Candy canes", "Christmas ornaments", "Socks", "Dish towel",
-  "Fruit", "Vegetables", "Candy", "Dog biscuits", "Eggs", "Action figures", "Plates"
+  "Fruit", "Vegetables", "Candy", "Dog biscuits", "Eggs", "Action figures", "Plates",
+  "Craft supplies", "Markers"
 ];
 
 // Built-in idea library. Each idea lists the props it needs (matched loosely against what
