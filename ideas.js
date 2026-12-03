@@ -161,5 +161,19 @@ window.ELF_IDEAS = [
   { id: "pom-pom-pit", title: "Elf ball pit", needs: ["pom poms", "jar", "paper"], tags: ["silly"], minutes: 10, image: "/idea-pics/pom-pom-pit.jpg",
     steps: ["Fill a jar with colorful pom poms", "Elf dives in head first, with a label: 'Elf ball pit'"] },
   { id: "broccoli-haircuts", title: "Free haircuts", needs: ["broccoli", "googly eyes", "scissors", "paper"], tags: ["silly"], minutes: 10, image: "/idea-pics/broccoli-haircuts.jpg",
-    steps: ["Stick googly eyes on broccoli and trim their tops", "Elf holds scissors next to a sign: 'Free haircuts'"] }
+    steps: ["Stick googly eyes on broccoli and trim their tops", "Elf holds scissors next to a sign: 'Free haircuts'"] },
+  { id: "toothpaste-smile", title: "Toothpaste smile", needs: ["toothpaste"], tags: ["silly"], minutes: 5, image: "/idea-pics/toothpaste-smile.jpg",
+    steps: ["Draw a smiley face in the sink with toothpaste", "Elf sits on the counter hugging the tube"] },
+  { id: "tp-snowman", title: "Toilet paper snowman", needs: ["toilet paper", "marker"], tags: ["silly", "drawing"], minutes: 10, image: "/idea-pics/tp-snowman.jpg",
+    steps: ["Stack two toilet paper rolls and draw a snowman face and buttons with a marker", "Elf peeks out from behind it, arms around the snowman"] },
+  { id: "magnetic-tiles", title: "Magnetic tile house", needs: ["magnetic tiles"], tags: ["lego"], minutes: 10, image: "/idea-pics/magnetic-tiles.jpg",
+    steps: ["Build a little house or tower from magnetic tiles", "Elf sits inside looking out the window"] },
+  { id: "car-sleigh", title: "Toy car sleigh", needs: ["toy car", "pipe cleaners", "string"], tags: ["cars", "animals"], minutes: 15, image: "/idea-pics/car-sleigh.jpg",
+    steps: ["Twist brown pipe cleaners into antlers on a line of toy cars", "Tie them to a bigger car with string and sit the elf in it like Santa's sleigh"] },
+  { id: "goldfish-fishing", title: "Fishing for Goldfish", needs: ["goldfish crackers", "plate", "string"], tags: ["silly", "baking"], minutes: 10, image: "/idea-pics/goldfish-fishing.jpg",
+    steps: ["Pour Goldfish crackers on a plate", "Elf sits above it fishing with string tied to a stick"] },
+  { id: "syrup-straw", title: "Drinking the maple syrup", needs: ["maple syrup", "straw"], tags: ["silly", "baking"], minutes: 5, image: "/idea-pics/syrup-straw.jpg",
+    steps: ["Put a straw in the maple syrup bottle", "Elf leans on it like it's sipping"] },
+  { id: "googly-elf", title: "Googly-eyed elf", needs: ["googly eyes"], tags: ["silly"], minutes: 5, image: "/idea-pics/googly-elf.jpg",
+    steps: ["Stick googly eyes over the elf's eyes", "Sit it somewhere front and center to surprise everyone"] }
 ];
