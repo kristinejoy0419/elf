@@ -159,7 +159,7 @@ async function api(req, res, url) {
         await callGemini({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok." }] }] });
         result = { ok: true };
       } catch (e) {
-        result = { ok: false, code: e.code || "error", status: e.status || null, reason: e.reason || "", message: String(e.message).replace(/key=[^&\s]+/g, "").slice(0, 300) };
+        result = { ok: false, code: typeof e.code === "string" ? e.code : "error", status: e.status || null, reason: e.reason || "", message: String(e.message).replace(/key=[^&\s]+/g, "").slice(0, 300) };
       }
       aiStatusCache = { at: Date.now(), result };
     }
@@ -172,7 +172,7 @@ async function api(req, res, url) {
       return json(res, 200, { ideas: await suggestIdeas(body || {}) });
     } catch (e) {
       console.warn("Gemini:", e.message);
-      return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error", reason: e.reason || "" });
+      return json(res, e.code === "no-key" ? 503 : 502, { error: typeof e.code === "string" ? e.code : "error", reason: e.reason || "" });
     }
   }
 

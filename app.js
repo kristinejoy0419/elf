@@ -325,6 +325,7 @@
       loading: "Asking AI for ideas…",
       "no-key": "AI ideas are off until a Gemini key is set",
       busy: "AI is busy (free-tier limit). Try again in a minute",
+      timeout: "AI took too long to answer. Try again",
       "guest-limit": "Sign in to get more AI ideas",
       error: "AI didn't answer" + (aiReason ? " (Google said: " + aiReason + ")" : ". Try again"),
       offline: "AI ideas need the app's server (npm start)"

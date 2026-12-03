@@ -65,3 +65,18 @@ test("when the model name isn't available, uses a Flash model the key can use, a
   const denied = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: "API key not valid" } }) });
   await assert.rejects(callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "x" }, fetchImpl: denied }), (e) => e.reason === "API key not valid" && e.code === "error");
 });
+
+test("asks for quick answers, and a timeout says so", async () => {
+  const { callGemini } = require("../server/ai");
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    const b = JSON.parse(init.body); bodies.push(b.generationConfig.thinkingConfig || null);
+    if (b.generationConfig.thinkingConfig && b.generationConfig.thinkingConfig.thinkingLevel) return { ok: false, status: 400, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ ok: 1 }) };
+  };
+  await callGemini({ generationConfig: {} }, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "gemini-flash-latest" }, fetchImpl });
+  assert.deepStrictEqual(bodies, [{ thinkingLevel: "low" }, { thinkingBudget: 0 }]);
+
+  const slow = async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); };
+  await assert.rejects(callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "m" }, fetchImpl: slow }), (e) => e.code === "timeout");
+});
