@@ -1,0 +1,28 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+test("saves, reads back and deletes a person's own inspo screenshots", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "elf-inspo-"));
+  process.env.ELF_DATA_DIR = dir;
+  t.after(() => { delete process.env.ELF_DATA_DIR; fs.rmSync(dir, { recursive: true, force: true }); });
+  const { addInspo, getInspo, deleteInspo, MAX_PER_PERSON } = require("../server/inspo");
+  const env = {}; // no Supabase: files on disk
+  const me = { sub: "me" }, you = { sub: "you" };
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+
+  const id = await addInspo(me, jpeg, 0, { env });
+  assert.match(id, /^[a-f0-9]{16}$/);
+  assert.ok((await getInspo(me, id, { env })).length > 0);
+  assert.strictEqual(await getInspo(you, id, { env }), null, "nobody else can see it");
+  assert.strictEqual(await getInspo(me, "../../x", { env }), null);
+
+  await assert.rejects(addInspo(me, "data:image/png;base64,iVBORw0KGgo=", 0, { env }), (e) => e.code === "bad-image");
+  await assert.rejects(addInspo(me, "data:image/jpeg;base64," + Buffer.alloc(800 * 1024, 0xff).toString("base64"), 0, { env }), (e) => e.code === "inspo-too-big");
+  await assert.rejects(addInspo(me, jpeg, MAX_PER_PERSON, { env }), (e) => e.code === "too-many-inspo");
+
+  await deleteInspo(me, id, { env });
+  assert.strictEqual(await getInspo(me, id, { env }), null);
+});
