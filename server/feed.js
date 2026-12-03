@@ -8,6 +8,7 @@
 const UA = "elf-on-the-shelf-planner/0.1";
 const MAX_PROPS = 5;
 const PER_QUERY = 10;
+const QUERY_STYLES = ['"elf on the shelf" %', '"elf on the shelf" % idea', 'funny elf on the shelf with %', '"elf on the shelf" % setup', 'elf on the shelf % easy idea'];
 const CACHE_MS = 6 * 60 * 60 * 1000;
 
 const { geminiKey, pickSingleSetups } = require("./ai");
@@ -245,7 +246,13 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
   };
   const sources = {};
   const jobs = [];
-  const queries = props.slice(0, MAX_PROPS).map((p) => '"elf on the shelf" ' + p);
+  // Each Generate asks a little differently (and, with many props, about a different few),
+  // so pressing it again brings new results. Each wording is still cached on its own.
+  const round = Math.max(0, Math.floor(Number(opts.round) || 0));
+  const start = props.length > MAX_PROPS ? (round * MAX_PROPS) % props.length : 0;
+  const chosen = props.concat(props).slice(start, start + Math.min(MAX_PROPS, props.length));
+  const phrase = QUERY_STYLES[round % QUERY_STYLES.length];
+  const queries = chosen.map((p) => phrase.replace("%", p));
 
   if (ctx.env.YOUTUBE_API_KEY) {
     sources.youtube = "ok";
