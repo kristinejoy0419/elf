@@ -552,7 +552,7 @@
     return Math.min(wa.size, wb.size) >= 2 && both / new Set([...wa, ...wb]).size >= 0.6;
   }
   // The same idea planned on more than one day: keep the first, take the later ones off.
-  // A day with a photo or marked done always stays.
+  // A day with a photo, a comment or marked done always stays.
   function removeDuplicates() {
     const note = $("#dedupe-note");
     const before = { schedule: JSON.parse(JSON.stringify(state.schedule)), removed: (state.removed || []).slice() };
@@ -563,7 +563,7 @@
       for (let i = 0; i < list.length; i++) {
         const it = list[i], idea = getIdea(it.id);
         const dup = idea && kept.some((k) => k.id === idea.id || sameIdea(k, idea));
-        if (dup && !it.photo && !it.done) {
+        if (dup && !it.photo && !it.done && !it.comment) {
           list.splice(i--, 1); n++;
           if (!list.some((x) => x.id === it.id)) state.removed = [...new Set([...(state.removed || []), key + "|" + it.id])].slice(-500);
         } else if (idea) kept.push(idea);
