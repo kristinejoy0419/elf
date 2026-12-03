@@ -443,15 +443,16 @@
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
-    // Inspo other moms shared comes first, then ideas with a picture, then ideas without one.
+    // Inspo other moms shared comes first, then ideas with a picture, then ideas without one, then Pinterest.
     // Each group is mixed on its own so neighbors still vary.
     const all = [
       ...ai.map((r, i) => ({ kind: "ai", r, main: mainProp(r.idea.needs), source: "AI", score: 30 - i })),
       ...web.map((r, i) => ({ kind: "web", r, main: mainProp(r.idea.uses), source: r.idea.source, score: 20 + r.score - i * 0.5 })),
       ...ranked.map((r, i) => ({ kind: "built", r, main: mainProp(r.have), source: "Built-in", score: 15 + r.score - i * 0.5 }))
     ];
-    const group = (x) => x.r.idea.source === "Another mom" ? 0 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
-    const order = [0, 1, 2].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
+    // Pinterest results are often off, so they go last.
+    const group = (x) => x.r.idea.source === "Another mom" ? 0 : x.r.idea.source === "Pinterest" ? 3 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
+    const order = [0, 1, 2, 3].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
     list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
   }
