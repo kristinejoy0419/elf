@@ -52,7 +52,7 @@ function isRoundup(title, url) {
   if (/\b(ideas|ways|things|setups|roundup|round-up|compilation|collection|list of)\b/.test(t)) return true;
   if (/\bbest\b.*\bidea/.test(t)) return true;
   // Printables, templates, coloring pages, kids' crafts and bare board pins aren't elf setups.
-  if (/\b(printables?|templates?|coloring|colouring|props|crafts?|diys|activities|worksheets?|kit|bundle)\b/.test(t)) return true;
+  if (/\b(printables?|templates?|coloring|colouring|props|crafts?|diys|activities|worksheets?|kit|bundle|patterns?|crochet|knit|knitting|sewing|clothes|outfits?)\b/.test(t)) return true;
   if (/\b(read aloud|read-aloud|story ?time|storybook|book review|unboxing|haul|song|lyrics|official trailer)\b/.test(t) || /\bby: /.test(t)) return true;
   if (/^pin on\b/.test(t) || /\(20\d\d\)|\b20\d\d\b/.test(t)) return true;
   try {
