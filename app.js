@@ -11,7 +11,6 @@
     tags: ["Silly", "Baking", "LEGO", "Cars", "Drawing", "Superheroes", "Animals", "Hiding"],
     picked: [],
     note: "",
-    shelf: "Bookcase, 3 shelves",
     generated: false,
     weekOffset: 0,
     schedule: {}, // "YYYY-MM-DD" -> [{ id, done, comment, photo }]
@@ -294,7 +293,7 @@
       }
     }
     return {
-      props: state.props, shelf: state.shelf, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
+      props: state.props, interests: state.picked, note: state.note, history, difficulty: state.difficulty,
       custom: state.custom.map((c) => ({ title: c.title, needs: c.needs }))
     };
   }
@@ -425,7 +424,7 @@
           have.length ? el("span", { class: "tag" }, "Uses: " + have.join(", ")) : null,
           ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
         idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
-        el("div", { class: "muted" }, (idea.minutes ? "About " + idea.minutes + " minutes · " : "") + "fits a " + state.shelf.toLowerCase()),
+        el("div", { class: "muted" }, idea.minutes ? "About " + idea.minutes + " minutes" : ""),
         el("div", { class: "actions" },
           el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule")))));
   }
@@ -591,8 +590,6 @@
     });
     $("#kid").value = state.note;
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
-    $("#shelf-type").value = state.shelf;
-    $("#shelf-type").addEventListener("change", (e) => { state.shelf = e.target.value; save(); renderIdeas(); });
     $("#fill").addEventListener("click", fillCalendar);
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
@@ -787,7 +784,6 @@
     mode = "preview";
     state = withDefaults({ generated: true });
     $("#kid").value = state.note;
-    $("#shelf-type").value = state.shelf;
     $("#fill").hidden = false;
     $("#preview-bar").hidden = false;
     renderAll();
@@ -831,7 +827,6 @@
     $("#preview-bar").hidden = true;
     state.weekOffset = 0;
     $("#kid").value = state.note;
-    $("#shelf-type").value = state.shelf;
     hideSignIn();
     renderAccount();
     renderAll();
