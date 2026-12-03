@@ -161,3 +161,6 @@ main > section > .section-head .h2 { color: #fff; }
 
 /* the Calendar tab jumps to a screen that shows only the calendar */
 #calendar { min-height: calc(100vh - 20px); }
+
+/* "+ Add idea" and "Upload completed day" in each day: same width and height */
+.day-btn { width: 100%; min-height: 76px; justify-content: center; text-align: center; line-height: 1.25; }
