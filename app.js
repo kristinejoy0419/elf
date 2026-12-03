@@ -687,11 +687,10 @@
   }
 
   // Everything the planned (not yet done) ideas from today on need, to text or email to yourself.
-  function shoppingItems() {
-    const today = iso(new Date());
+  function shoppingItems(from, to) {
     const items = new Map(); // name -> days
     for (const [key, list] of Object.entries(state.schedule).sort()) {
-      if (key < today) continue;
+      if (key < from || key > to) continue;
       for (const it of list) {
         const idea = getIdea(it.id);
         if (!idea || it.done) continue;
@@ -707,9 +706,22 @@
     }
     return [...items.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }
+  // Shows the next 7 days by default, so you can get a week's supplies in one trip; the dates can be changed.
+  let shopRange = null;
   function openShoppingList() {
-    const items = shoppingItems();
-    if (!items.length) return openPicker("Shopping list", [el("p", { class: "muted" }, "Plan a few ideas on the calendar first. Their supplies will show up here.")]);
+    const days = adventDays();
+    const today = iso(new Date());
+    if (!shopRange) {
+      const start = days.find((d) => d.key >= today) || days[0];
+      const i = days.indexOf(start);
+      shopRange = { from: start.key, to: days[Math.min(i + 6, days.length - 1)].key };
+    }
+    const pickDate = (which) => el("select", { class: "field", "aria-label": which === "from" ? "From" : "To",
+      onchange: (e) => { shopRange[which] = e.target.value; if (shopRange.from > shopRange.to) shopRange[which === "from" ? "to" : "from"] = e.target.value; openShoppingList(); } },
+      ...days.map((d) => el("option", { value: d.key, selected: shopRange[which] === d.key }, d.name.slice(0, 3) + " Dec " + d.date.getDate())));
+    const range = el("div", { class: "shop-range" }, el("span", { class: "muted" }, "From"), pickDate("from"), el("span", { class: "muted" }, "to"), pickDate("to"));
+    const items = shoppingItems(shopRange.from, shopRange.to);
+    if (!items.length) return openPicker("Shopping list", [range, el("p", { class: "muted" }, "No planned ideas need anything on these days. Plan some ideas or pick other dates.")]);
     const skip = new Set();
     const text = () => "Elf supplies:\n" + items.filter(([n]) => !skip.has(n)).map(([n, days]) => "- " + n + " (" + days.join(", ") + ")").join("\n");
     const rows = items.map(([name, days]) => el("label", { class: "shop-row" },
@@ -717,6 +729,7 @@
       el("span", {}, name), el("span", { class: "muted" }, days.join(", "))));
     const go = (url) => { location.href = url; };
     openPicker("Shopping list", [
+      range,
       el("p", { class: "muted" }, "What your planned ideas need. Tick anything you already have."),
       el("div", { class: "shop-list" }, ...rows),
       el("div", { class: "inline" },
@@ -724,8 +737,28 @@
         el("button", { class: "btn sm", type: "button", onclick: () => go("mailto:?subject=" + encodeURIComponent("Elf shopping list") + "&body=" + encodeURIComponent(text())) }, "Email it to me"),
         el("button", { class: "ghost", type: "button", onclick: async (e) => {
           try { await navigator.clipboard.writeText(text()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Couldn't copy"; }
-        } }, "Copy"))
-    ]);
+        } }, "Copy")),
+      instacartOn ? el("button", { class: "btn sm instacart", type: "button", onclick: (e) => orderOnInstacart(items.filter(([n]) => !skip.has(n)).map(([n]) => n), e.target) }, "Shop these on Instacart") : null,
+      el("div", { class: "muted", id: "shop-msg", role: "status" })
+    ].filter(Boolean));
+  }
+  // Instacart opens with the list ready; you pick the store and check out there.
+  async function orderOnInstacart(names, btn) {
+    const msg = $("#shop-msg");
+    if (!names.length) { msg.textContent = "Everything's ticked off, so there's nothing to shop for."; return; }
+    // Open the tab right away (phones block pop-ups opened after waiting), then point it at Instacart.
+    const tab = window.open("", "_blank");
+    btn.disabled = true; msg.textContent = "Making your Instacart list…";
+    try {
+      const res = await fetch("/api/instacart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: names }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.reason || data.error || "status " + res.status);
+      if (tab) tab.location.href = data.url; else location.href = data.url;
+      msg.textContent = "";
+    } catch (e) {
+      if (tab) tab.close();
+      msg.textContent = "Instacart didn't answer (" + e.message + "). Try again in a bit.";
+    } finally { btn.disabled = false; }
   }
 
   function cameraIcon() {
@@ -1109,6 +1142,7 @@
 
   // ---------- Sign in with Google ----------
   let googleClientId = null;
+  let instacartOn = false;
   let gsiLoading = null;
   function loadGoogleScript() {
     if (window.google && window.google.accounts) return Promise.resolve();
@@ -1219,6 +1253,7 @@
     if (location.protocol !== "file:") {
       try { config = await (await fetch("/api/config")).json(); } catch (e) { /* no server */ }
     }
+    instacartOn = Boolean(config && config.instacart);
     if (!config || !config.googleClientId) {
       if (state.generated) loadFeed();
       return;
