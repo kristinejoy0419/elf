@@ -107,6 +107,14 @@
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + state.weekOffset * 7);
     return d;
   }
+  // The calendar is the 25 days of December up to Christmas.
+  function adventDays() {
+    const year = new Date().getFullYear();
+    return Array.from({ length: 25 }, (_, i) => {
+      const d = new Date(year, 11, i + 1);
+      return { name: DAY_NAMES[(d.getDay() + 6) % 7], date: d, key: iso(d) };
+    });
+  }
   function weekDays() {
     const s = weekStart();
     return DAY_NAMES.map((name, i) => {
@@ -471,14 +479,16 @@
   }
 
   function renderWeek() {
-    const days = weekDays();
-    const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    $("#week-label").textContent = "Week of " + fmt(days[0].date);
-    const today = iso(new Date());
+    const days = adventDays();
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const left = Math.round((days[24].date - now) / 86400000);
+    $("#week-label").textContent = left > 0 && left <= 25 ? left + (left === 1 ? " day" : " days") + " till Christmas" : left === 0 ? "Merry Christmas!" : "Dec 1 to Christmas";
+    const today = iso(now);
     $("#week").replaceChildren(...days.map((day) => {
       const items = state.schedule[day.key] || [];
       return el("div", { class: "day" + (day.key === today ? " today" : "") },
-        el("div", { class: "day-head" }, el("span", {}, day.name), el("span", { class: "muted" }, String(day.date.getDate()))),
+        el("div", { class: "day-head" }, el("span", {}, "Dec " + day.date.getDate()),
+          el("span", { class: "muted" }, day.date.getDate() === 25 ? "Christmas" : day.name)),
         ...items.map((it, idx) => renderScheduled(day.key, it, idx)),
         el("button", { class: "ghost day-btn", type: "button",
           onclick: () => pickIdea(day) }, "+ Add idea"),
@@ -565,9 +575,11 @@
     save(); renderWeek(); $("#picker").close();
   }
   function pickDay(idea) {
-    openPicker("Schedule “" + idea.title + "”", weekDays().map((d) =>
+    const today = iso(new Date());
+    const ahead = adventDays().filter((d) => d.key >= today);
+    openPicker("Schedule “" + idea.title + "”", (ahead.length ? ahead : adventDays()).map((d) =>
       el("button", { class: "ghost pick", type: "button", onclick: () => schedule(d.key, idea.id) },
-        d.name + " " + d.date.getDate(), el("span", { class: "muted" }, String((state.schedule[d.key] || []).length || "")))));
+        d.name + ", Dec " + d.date.getDate(), el("span", { class: "muted" }, String((state.schedule[d.key] || []).length || "")))));
   }
   function pickIdea(day) {
     const choices = rankedAI().concat(rankedWeb(), rankedIdeas()).map(({ idea }) =>
@@ -649,8 +661,6 @@
       document.body.classList.remove("printing-recap");
     });
     $("#recap-download").addEventListener("click", downloadRecap);
-    $("#prev").addEventListener("click", () => { state.weekOffset--; save(); renderWeek(); });
-    $("#next").addEventListener("click", () => { state.weekOffset++; save(); renderWeek(); });
   }
 
   // The calendar box is as tall as the Ideas box above it.
