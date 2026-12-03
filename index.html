@@ -83,7 +83,10 @@
     </div>
     <div class="row levels-row">
       <div class="stack-sm fill-box">
-        <button class="btn" type="button" id="fill" hidden>Fill my calendar</button>
+        <div class="inline">
+          <button class="btn" type="button" id="fill" hidden>Fill my calendar</button>
+          <button class="btn ghost" type="button" id="dedupe" hidden>Remove duplicates</button>
+        </div>
         <div class="muted" id="fill-note" role="status"></div>
       </div>
     </div>
@@ -95,11 +98,10 @@
   <section class="stack" id="calendar">
     <div class="section-head">
       <div>
-        <h2 class="h2">3. Your 25 days till Christmas</h2>
+        <h2 class="h2" id="cal-title">3. Your 25 days till Christmas</h2>
         <p class="lede-sm">Snap each morning's surprise and turn your elf's adventures into a keepsake calendar you can print.</p>
       </div>
       <div class="inline">
-        <div class="week-label" id="week-label"></div>
         <button class="btn sm" id="open-list" type="button">Shopping list</button>
         <button class="btn sm" id="open-recap" type="button">Month recap</button>
       </div>

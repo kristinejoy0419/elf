@@ -527,11 +527,46 @@
     const group = (x) => x.r.idea.source === "Another mom" ? 0 : x.r.idea.source === "Pinterest" ? 3 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
     const order = [0, 1, 2, 3].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
+    shownIdeas = order.map((x) => x.r.idea);
     const more = el("article", { class: "idea more-tile" },
       el("h3", {}, "Want more?"),
       el("p", { class: "muted" }, "Get a fresh batch of ideas for your props."),
       el("button", { class: "btn sm", type: "button", onclick: () => { $("#generate").click(); $(".ideas-card").scrollTo({ left: 0, behavior: "smooth" }); } }, "Generate more"));
     list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)), more);
+  }
+
+  // ---------- duplicates ----------
+  // Two ideas are the same setup when they share a picture, or most of the words in their titles
+  // (leaving out little words and "elf"). The first one in the list stays; the rest are deleted, with Undo.
+  let shownIdeas = [];
+  let lastDupes = null;
+  const STOP = new Set("a an the and or of on in into to for with from at by up his her its your my our their elf elfs elves elfie buddy".split(" "));
+  function titleWords(t) {
+    return new Set(String(t || "").toLowerCase().replace(/[-'’]/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
+      .filter((w) => w && !STOP.has(w)).map((w) => w.replace(/(ies)$/, "y").replace(/s$/, "")));
+  }
+  function sameIdea(a, b) {
+    const pa = a.image || a.thumbnail, pb = b.image || b.thumbnail;
+    if (pa && pa === pb) return true;
+    const wa = titleWords(a.title), wb = titleWords(b.title);
+    if (!wa.size || !wb.size) return false;
+    const both = [...wa].filter((w) => wb.has(w)).length;
+    if (both === wa.size && both === wb.size) return true;
+    return Math.min(wa.size, wb.size) >= 2 && both / new Set([...wa, ...wb]).size >= 0.6;
+  }
+  function removeDuplicates() {
+    const kept = [], dupes = [];
+    for (const idea of shownIdeas) (kept.some((k) => sameIdea(k, idea)) ? dupes : kept).push(idea);
+    const note = $("#fill-note");
+    if (!dupes.length) { note.textContent = "No duplicates found."; return; }
+    for (const d of dupes) if (!state.hidden.includes(d.id)) state.hidden.push(d.id);
+    lastDupes = dupes.map((d) => d.id);
+    save(); renderIdeas();
+    note.replaceChildren("Removed " + dupes.length + " duplicate" + (dupes.length === 1 ? "" : "s") + ". ",
+      el("button", { class: "linkish", type: "button", onclick: () => {
+        state.hidden = state.hidden.filter((id) => !lastDupes.includes(id));
+        lastDupes = null; note.textContent = ""; save(); renderIdeas();
+      } }, "Undo"));
   }
 
   // Mix the list so neighbors use different props and come from different places, put ideas
@@ -576,7 +611,7 @@
     const days = adventDays();
     const now = new Date(); now.setHours(0, 0, 0, 0);
     const left = Math.round((days[24].date - now) / 86400000);
-    $("#week-label").textContent = left > 0 && left <= 25 ? left + (left === 1 ? " day" : " days") + " till Christmas" : left === 0 ? "Merry Christmas!" : "Dec 1 to Christmas";
+    $("#cal-title").textContent = left === 0 ? "3. Merry Christmas!" : "3. Your " + (left > 0 && left < 25 ? left : 25) + (left === 1 ? " day" : " days") + " till Christmas";
     const today = iso(now);
     // Open the reel at today on phones, so you don't have to swipe from Dec 1.
     requestAnimationFrame(() => {
@@ -868,11 +903,12 @@
     $("#kid").value = state.note;
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
     $("#fill").addEventListener("click", fillCalendar);
+    $("#dedupe").addEventListener("click", removeDuplicates);
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
       state.seen = (state.seen || []).concat(lastShown).slice(-200);
       state.round = (state.round || 0) + 1;
-      state.generated = true; $("#fill").hidden = false; save(); loadFeed();
+      state.generated = true; $("#fill").hidden = $("#dedupe").hidden = false; save(); loadFeed();
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
@@ -1027,7 +1063,7 @@
     setInspoMsg(added ? "Saved " + added + " screenshot" + (added === 1 ? "" : "s") + "." : "");
   }
 
-  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
+  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = $("#dedupe").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
@@ -1203,7 +1239,7 @@
     mode = "preview";
     state = withDefaults({ generated: true });
     $("#kid").value = state.note;
-    $("#fill").hidden = false;
+    $("#fill").hidden = $("#dedupe").hidden = false;
     $("#preview-bar").hidden = false;
     renderAll();
     loadFeed();
