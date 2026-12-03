@@ -7,8 +7,8 @@
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   const defaults = {
-    props: ["Washi tape", "Mason jars", "Cardboard tubes", "Fairy lights", "Old magazines", "Dried eucalyptus"],
-    tags: ["Dinosaurs", "Baking", "Bluey", "Glitter", "Superheroes", "Bunnies"],
+    props: ["Toilet paper", "Tape", "String or yarn", "Paper & crayons", "Books", "Stuffed animals"],
+    tags: ["Silly", "Baking", "LEGO", "Cars", "Drawing", "Superheroes", "Animals", "Hiding"],
     picked: [],
     note: "",
     shelf: "Bookcase, 3 shelves",
@@ -201,13 +201,21 @@
     }
   }
 
+  // Common household materials are tap-to-toggle chips. Anything else you add shows after them with an ×.
+  const COMMON = window.ELF_COMMON_PROPS || [];
+  const isCommon = (p) => COMMON.some((c) => c.toLowerCase() === p.toLowerCase());
   function renderProps() {
     const box = $("#props");
-    box.replaceChildren(...state.props.map((p, i) =>
-      el("button", { class: "chip", type: "button", "aria-label": "Remove " + p,
+    const has = (c) => state.props.some((p) => p.toLowerCase() === c.toLowerCase());
+    box.replaceChildren(
+      ...COMMON.map((c) => el("button", { class: "chip", type: "button", "aria-pressed": has(c) ? "true" : "false",
+        onclick: () => {
+          state.props = has(c) ? state.props.filter((p) => p.toLowerCase() !== c.toLowerCase()) : state.props.concat(c);
+          save(); renderAll();
+        } }, c)),
+      ...state.props.map((p, i) => isCommon(p) ? null : el("button", { class: "chip", type: "button", "aria-pressed": "true", "aria-label": "Remove " + p,
         onclick: () => { state.props.splice(i, 1); save(); renderAll(); } },
-        p, el("span", { class: "x", "aria-hidden": "true" }, "×"))));
-    if (!state.props.length) box.append(el("span", { class: "muted" }, "No props yet. Add some below."));
+        p, el("span", { class: "x", "aria-hidden": "true" }, "×"))).filter(Boolean));
   }
 
   function renderTags() {
