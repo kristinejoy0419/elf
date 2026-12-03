@@ -375,12 +375,49 @@
     return off.join(" · ");
   }
 
+  // Web ideas without a picture (or whose picture won't load) get one drawn by AI, made one
+  // at a time and saved on the server, with a small "AI image" tag so nobody takes it for the real setup.
+  let aiPictures = false;
+  let pictureChain = Promise.resolve();
+  const pictureJobs = new Map(); // picture key -> promise of a url, or null
+  function aiShot(src) {
+    return el("div", { class: "shot-wrap" },
+      el("img", { class: "shot", src, alt: "", loading: "lazy" }),
+      el("span", { class: "ai-tag" }, "AI image"));
+  }
+  function askPicture(idea) {
+    if (!pictureJobs.has(idea.pictureKey)) {
+      pictureChain = pictureChain.then(async () => {
+        if (!aiPictures) return null;
+        try {
+          const r = await fetch("/api/picture/" + idea.pictureKey, { method: "POST" });
+          if (r.status === 503 || r.status === 429) aiPictures = false; // off, paused or out for today: stop asking
+          return r.ok ? (await r.json()).url : null;
+        } catch (e) { return null; }
+      });
+      pictureJobs.set(idea.pictureKey, pictureChain);
+    }
+    return pictureJobs.get(idea.pictureKey);
+  }
+  function webPicture(idea) {
+    if (idea.aiPicture) return aiShot(idea.aiPicture);
+    const plain = () => {
+      const box = el("div", { class: "shot" }, idea.source + " post");
+      if (!aiPictures || !idea.pictureKey) return box;
+      box.textContent = "Making a picture…";
+      askPicture(idea).then((url) => {
+        if (url) { idea.aiPicture = url; box.replaceWith(aiShot(url)); } else box.textContent = idea.source + " post";
+      });
+      return box;
+    };
+    if (!idea.thumbnail) return plain();
+    return el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
+      onerror: (e) => e.target.replaceWith(plain()) });
+  }
+
   function renderWebIdea(idea) {
     return el("article", { class: "idea" },
-      idea.thumbnail
-        ? el("img", { class: "shot", src: idea.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer",
-            onerror: (e) => e.target.replaceWith(el("div", { class: "shot" }, idea.source + " post")) })
-        : el("div", { class: "shot" }, idea.source + " post"),
+      webPicture(idea),
       el("h3", {}, idea.title),
       el("div", { class: "chips" },
         el("span", { class: "tag" }, idea.source),
@@ -857,6 +894,7 @@
     let config = null;
     if (location.protocol !== "file:") {
       try { config = await (await fetch("/api/config")).json(); } catch (e) { /* no server */ }
+      aiPictures = Boolean(config && config.aiPictures);
     }
     if (!config || !config.googleClientId) {
       if (state.generated) loadFeed();

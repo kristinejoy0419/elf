@@ -10,6 +10,7 @@ const MAX_PROPS = 5;
 const PER_QUERY = 10;
 const CACHE_MS = 6 * 60 * 60 * 1000;
 
+const pictures = require("./pictures");
 const cache = new Map(); // query url -> { at, items }
 
 // "Old magazines" -> ["old magazin", "magazin"]: the whole phrase and its last word.
@@ -250,6 +251,7 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
 
   const seen = new Set();
   const ideas = [];
+  const texts = {};
   for (const batch of await Promise.all(jobs)) {
     for (const item of batch.flat()) {
       if (seen.has(item.id)) continue;
@@ -260,13 +262,15 @@ async function findIdeas({ props = [], tags = [] }, opts = {}) {
       const uses = props.filter((p) => matches(text, p));
       if (!uses.length) continue;
       const matchedTags = tags.filter((t) => matches(text, t)).map((t) => t.toLowerCase());
-      const { text: _drop, ...rest } = item;
+      const { text: about, ...rest } = item;
+      texts[item.id] = about;
       ideas.push({ ...rest, uses, tags: matchedTags });
     }
   }
   ideas.sort((a, b) => (b.uses.length * 2 + b.tags.length * 3) - (a.uses.length * 2 + a.tags.length * 3));
   const top = ideas.slice(0, 24);
   await Promise.all(top.filter((i) => !i.thumbnail).map(async (i) => { i.thumbnail = await previewImage(i.url, ctx); }));
+  pictures.remember(top, { text: texts });
   return { ideas: top, sources };
 }
 

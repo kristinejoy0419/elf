@@ -27,6 +27,7 @@ try { for (const f of fs.readdirSync("/etc/secrets").sort()) loadEnv(path.join("
 const { findIdeas } = require("./server/feed");
 const accounts = require("./server/accounts");
 const { suggestIdeas, geminiKey } = require("./server/ai");
+const pictures = require("./server/pictures");
 
 const PORT = Number(process.env.PORT) || 8000;
 const STATIC = {
@@ -113,6 +114,7 @@ async function api(req, res, url) {
     return json(res, 200, {
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
       ai: Boolean(geminiKey()),
+      aiPictures: pictures.enabled(),
       // Which features are switched on, so a quick look at /api/config shows what's missing. No key values.
       storage: accounts.storageName(),
       stayingSignedIn: Boolean(process.env.SESSION_SECRET),
@@ -150,6 +152,20 @@ async function api(req, res, url) {
     } catch (e) {
       console.warn("Gemini:", e.message);
       return json(res, e.code === "no-key" ? 503 : 502, { error: e.code || "error" });
+    }
+  }
+
+  // AI pictures for web ideas without one: GET serves a saved picture, POST makes it if needed.
+  const pic = url.pathname.match(/^\/api\/picture\/([a-f0-9]{24})$/);
+  if (pic && (req.method === "GET" || req.method === "POST")) {
+    try {
+      const { buf, type } = await pictures.pictureFor(pic[1], { make: req.method === "POST" });
+      if (req.method === "POST") return json(res, 200, { url: pictures.pictureUrl(pic[1]) });
+      return send(res, 200, type, buf, { "Cache-Control": "public, max-age=31536000, immutable" });
+    } catch (e) {
+      if (e.code !== "not-found" && e.code !== "off") console.warn("AI picture:", e.message);
+      const status = { "not-found": 404, off: 503, limit: 429 }[e.code] || 503;
+      return json(res, status, { error: e.code || "error" });
     }
   }
 
