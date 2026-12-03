@@ -438,7 +438,7 @@
               (state.schedule[day.key] = state.schedule[day.key] || []).push({ id: PHOTO_ONLY.id, done: true, comment: "", photo });
               save(); renderWeek();
             }) }),
-          el("label", { class: "ghost upload", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload photo")));
+          el("label", { class: "ghost upload", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")));
     }));
   }
 
@@ -457,7 +457,7 @@
       el("div", { class: "photo-btn" },
         el("input", { id: fileId, class: "sr-only", type: "file", accept: "image/*",
           onchange: (e) => e.target.files[0] && shrink(e.target.files[0]).then((photo) => update({ photo, done: true })) }),
-        el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), it.photo ? "Change photo" : "Upload photo")),
+        el("label", { class: "btn sm upload", for: fileId, onclick: needAccountForPhotos }, cameraIcon(), it.photo ? "Change photo" : "Upload completed day")),
       it.done
         ? el("div", { class: "stack-sm" },
             el("label", { class: "muted", for: "c-" + fileId }, "What did your kid say?"),
