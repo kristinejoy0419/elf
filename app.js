@@ -240,7 +240,8 @@
       }
       return { idea, have, missing, score };
     })
-      .filter((r) => !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
+      // A screenshot you saved already has its own tile at the front, so it isn't listed twice.
+      .filter((r) => !r.idea.inspo && !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -486,7 +487,7 @@
       el("div", { class: "muted" }, "Uses " + idea.uses.length + " of your items · " + idea.author),
       el("div", { class: "actions" },
         el("button", { class: "btn sm", type: "button", onclick: () => pickDay(idea) }, "Schedule"),
-        el("a", { class: "ghost", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, idea.source === "Another mom" ? "Photo" : "Source")));
+        el("a", Object.assign({ class: "ghost", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, inApp(idea)), idea.source === "Another mom" ? "Photo" : "Source")));
   }
 
   function renderIdeas() {
@@ -656,7 +657,7 @@
       it.done && it.comment ? el("div", { class: "quote" }, "“" + it.comment + "”") : null,
       el("div", { class: "chips" },
         it.done ? el("span", { class: "tag done" }, "Done") : el("span", { class: "tag" }, idea.minutes ? "Planned · " + idea.minutes + " min" : "Planned")),
-      idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, idea.source === "Another mom" ? "Open photo" : "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
+      idea.url ? el("a", Object.assign({ class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, inApp(idea)), idea.source === "Another mom" ? "Open photo" : "Open on " + (idea.source === "Blog" ? idea.author : idea.source)) : null,
       it.done
         ? el("button", { class: "ghost", type: "button", onclick: () => editDay(key, idx) }, "Edit photo or reaction")
         : el("div", { class: "photo-btn" },
@@ -679,7 +680,7 @@
       return;
     }
     openPicker(idea.title, [
-      idea.image || idea.thumbnail ? el("img", { class: "shot whole", src: idea.image || idea.thumbnail, alt: "" }) : null,
+      idea.image || idea.thumbnail || idea.inspo ? el("img", { class: "shot whole", src: idea.image || idea.thumbnail || "/api/inspo/" + idea.inspo, alt: "" }) : null,
       (idea.steps || []).length ? el("ol", { class: "steps" }, ...idea.steps.map((t) => el("li", {}, t))) : null,
       (idea.needs || []).length ? el("div", { class: "muted" }, "Uses: " + idea.needs.join(", ")) : null,
       idea.url ? el("a", { class: "linkish", href: idea.url, target: "_blank", rel: "noopener noreferrer" }, "Open the original") : null
@@ -780,6 +781,16 @@
     $("#picker-body").replaceChildren(...(options.length ? options : [el("p", { class: "muted" }, "Nothing to choose yet.")]));
     $("#picker").showModal();
   }
+  // Pictures kept by the app open inside it; other websites still open in a new tab.
+  function inApp(idea) {
+    return /^\/api\//.test(idea.url || "") ? { target: null, rel: null, onclick: (e) => { e.preventDefault(); viewPhoto(idea.url, idea.title); } } : {};
+  }
+  // A picture shown inside the app, with the usual × and Close, so there's always a way back.
+  function viewPhoto(src, title) {
+    openPicker(title || "", [el("img", { class: "viewer-img", src, alt: title || "Photo" })]);
+  }
+  // Tapping outside a pop-up closes it too.
+  document.addEventListener("click", (e) => { if (e.target.tagName === "DIALOG" && e.target.open) e.target.close(); });
   function schedule(key, id) {
     const idea = getIdea(id);
     if (idea && idea.url) state.saved[id] = idea;
@@ -899,10 +910,9 @@
         showSignIn("Sign in to save your own inspo. What you've made so far comes with you.");
       } }, cameraIcon(), "Upload screenshots"),
       el("div", { class: "muted", id: "inspo-msg", role: "status" }, inspoMsg));
-    const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item" },
+    const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item", "data-id": "inspo-" + it.id },
       deleteX(() => removeInspo(it), "Delete this inspo"),
-      el("a", { href: "/api/inspo/" + it.id, target: "_blank", rel: "noopener" },
-        el("img", { class: "inspo-shot", src: "/api/inspo/" + it.id, alt: it.note || "Your inspo screenshot", loading: "lazy" })),
+      el("a", { href: "/api/inspo/" + it.id, title: "See the whole screenshot", onclick: (e) => { e.preventDefault(); viewPhoto("/api/inspo/" + it.id, it.note || "Your inspo"); } }, inspoFrame(it)),
       el("div", { class: "chips" }, el("span", { class: "tag mine-tag" }, "Your inspo")),
       el("input", { class: "field inspo-note", value: it.note || "", placeholder: "Add a note", "aria-label": "Note",
         onchange: (e) => { it.note = e.target.value.trim().slice(0, 200); save(); } }),
@@ -924,6 +934,7 @@
       state.custom.push(idea);
     }
     idea.title = it.note || "Idea from my inspo";
+    idea.image = "/api/inspo/" + it.id;
     return idea;
   }
   // Saved until you delete them. Asks first, and asks whether a day it's planned on keeps it.
@@ -940,6 +951,42 @@
       state.custom = state.custom.filter((c) => c.id !== id);
     }
     save(); renderIdeas(); renderWeek();
+  }
+  // A saved screenshot, framed on the elf scene the AI found (phone bars and captions left out), shown
+  // whole on a soft blurred copy of itself so nothing in the scene is cut off.
+  function inspoFrame(it) {
+    const src = "/api/inspo/" + it.id;
+    const bg = el("img", { class: "inspo-bg", src, alt: "", "aria-hidden": "true", loading: "lazy" });
+    const img = el("img", { class: "inspo-fg", src, alt: it.note || "Your inspo screenshot", loading: "lazy" });
+    const win = el("div", { class: "inspo-win" }, img);
+    const frame = el("div", { class: "inspo-shot" }, bg, win);
+    const place = () => {
+      const W = frame.clientWidth, H = frame.clientHeight, w = img.naturalWidth, h = img.naturalHeight;
+      if (!W || !H || !w || !h) return;
+      const [y0, x0, y1, x1] = Array.isArray(it.box) ? it.box : [0, 0, 1000, 1000];
+      const bw = (x1 - x0) / 1000 * w, bh = (y1 - y0) / 1000 * h;
+      const k = Math.min(W / bw, H / bh); // the whole scene fits
+      Object.assign(win.style, { width: bw * k + "px", height: bh * k + "px", left: (W - bw * k) / 2 + "px", top: (H - bh * k) / 2 + "px" });
+      Object.assign(img.style, { width: w * k + "px", height: h * k + "px", left: -x0 / 1000 * w * k + "px", top: -y0 / 1000 * h * k + "px" });
+    };
+    img.addEventListener("load", place);
+    requestAnimationFrame(place);
+    return frame;
+  }
+  // Screenshots saved before zooming existed: ask the AI once where the scene is.
+  let focusing = false;
+  async function focusOlderInspo() {
+    if (focusing || mode !== "account") return;
+    focusing = true;
+    for (const it of (state.inspo || []).filter((x) => x.box === undefined)) {
+      try {
+        const res = await fetch("/api/inspo/" + it.id + "/focus", { method: "POST" });
+        if (res.status === 502) break; // AI busy: try again next visit
+        it.box = res.ok ? ((await res.json()).box || null) : null;
+        save(); renderIdeas();
+      } catch (e) { break; }
+    }
+    focusing = false;
   }
   // Saved inspo is shared with other moms unless turned off. The app checks each one shows a single elf setup first.
   async function setSharing(it, on, box) {
@@ -970,7 +1017,7 @@
         if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again." + (data.reason ? " (" + data.reason + ")" : "")); return; }
-        state.inspo.push({ id: data.id, note: "", at: Date.now(), shared: true });
+        state.inspo.push({ id: data.id, note: "", at: Date.now(), shared: true, box: data.box || null });
         added++;
         save(); renderIdeas();
       } catch (e) {
@@ -1204,6 +1251,7 @@
     renderAll();
     if (state.generated) loadFeed();
     shareOlderInspo();
+    focusOlderInspo();
   }
   async function signOut() {
     clearTimeout(saveTimer);

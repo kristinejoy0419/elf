@@ -202,7 +202,7 @@ async function api(req, res, url) {
   if (loginOn() && !user) return json(res, 401, { error: "Please sign in" });
 
   // Inspo screenshots, kept per person outside the planner.
-  const insp = url.pathname.match(/^\/api\/inspo\/([a-f0-9]{16})(\/share)?$/);
+  const insp = url.pathname.match(/^\/api\/inspo\/([a-f0-9]{16})(\/share|\/focus)?$/);
   if (route === "POST /api/inspo" || insp) {
     if (!user) return json(res, 401, { error: "Please sign in" });
     if (route === "POST /api/inspo") {
@@ -216,9 +216,18 @@ async function api(req, res, url) {
         console.warn("Saving inspo:", e.message);
         return json(res, 502, { error: "storage", reason: e.reason || "" });
       }
-      // Shared with other moms unless turned off. Checking it takes Gemini a few seconds, so don't wait.
-      if (body.share !== false) inspo.getInspo(user, id).then((buf) => buf && pool.share(user, id, buf)).catch((e) => console.warn("Sharing inspo:", e.message));
-      return json(res, 200, { id });
+      // Gemini looks once: where the elf scene is (to zoom the tile in), and whether it can be shared.
+      let info = null;
+      try { info = await pool.describe(await inspo.getInspo(user, id), { timeoutMs: 20000 }); } catch (e) { console.warn("Describing inspo:", e.message); }
+      if (body.share !== false) pool.share(user, id, null, info ? { describe: async () => info } : {}).catch((e) => console.warn("Sharing inspo:", e.message));
+      return json(res, 200, { id, box: info ? info.box : null });
+    }
+    if (insp[2] === "/focus") {
+      if (req.method !== "POST") return json(res, 405, { error: "POST only" });
+      const buf = await inspo.getInspo(user, insp[1]);
+      if (!buf) return json(res, 404, { error: "Not found" });
+      try { return json(res, 200, { box: (await pool.describe(buf, { timeoutMs: 20000 })).box }); }
+      catch (e) { return json(res, 502, { error: "ai" }); }
     }
     if (insp[2]) {
       if (req.method !== "POST") return json(res, 405, { error: "POST only" });
