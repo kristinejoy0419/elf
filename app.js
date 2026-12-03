@@ -394,7 +394,7 @@
     const list = $("#idea-list");
     if (!state.generated) {
       $("#ideas-meta").textContent = "";
-      list.replaceChildren(el("div", { class: "empty" }, "Press “Generate ideas” to see setups you can build with your props."));
+      list.replaceChildren(...inspoTiles(), el("div", { class: "empty" }, "Press “Generate ideas” to see setups you can build with your props."));
       return;
     }
     const ranked = rankedIdeas();
@@ -410,7 +410,7 @@
       feedNote(), aiNote()
     ].filter(Boolean).join(" · ");
     if (!ranked.length && !web.length && !ai.length) {
-      list.replaceChildren(el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube, Pinterest and blogs…" :
+      list.replaceChildren(...inspoTiles(), el("div", { class: "empty" }, feed.status === "loading" ? "Looking on YouTube, Pinterest and blogs…" :
         "Nothing buildable yet. Try adding common props like books, string, or stuffed animals."));
       return;
     }
@@ -420,7 +420,7 @@
       ...ranked.map((r, i) => ({ kind: "built", r, main: mainProp(r.have), source: "Built-in", score: 15 + r.score - i * 0.5 }))
     ]);
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
-    list.replaceChildren(...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
+    list.replaceChildren(...inspoTiles(), ...order.map((x) => x.kind === "ai" ? renderAIIdea(x.r.idea) : x.kind === "web" ? renderWebIdea(x.r.idea) : renderBuiltIn(x.r)));
   }
 
   // Mix the list so neighbors use different props and come from different places, put ideas
@@ -672,12 +672,6 @@
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
-    $("#inspo-add").addEventListener("click", (e) => {
-      if (mode === "account") return;
-      e.preventDefault();
-      showSignIn("Sign in to save inspo screenshots. What you've made so far comes with you.");
-    });
-    $("#inspo-file").addEventListener("change", (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) addInspo(files); });
     $("#signin-close").addEventListener("click", hideSignIn);
     $("#recap-prev").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() - 1, 1); renderRecap(); });
     $("#recap-next").addEventListener("click", () => { recapMonth = new Date(recapMonth.getFullYear(), recapMonth.getMonth() + 1, 1); renderRecap(); });
@@ -699,23 +693,31 @@
 
   // ---------- Inspo ----------
   // Screenshots saved as ideas for later. They need an account, since the pictures are kept on the server.
-  function renderInspo() {
-    const list = $("#inspo-list");
-    const items = (state.inspo || []).slice().reverse();
-    $("#inspo-msg").textContent = items.length ? "" : "";
-    if (!items.length) {
-      list.replaceChildren(el("div", { class: "empty" }, "Save screenshots of setups you love from Instagram, Pinterest or anywhere. Tap “Add screenshots” and pick them from your photos."));
-      return;
-    }
-    list.replaceChildren(...items.map((it) => el("article", { class: "inspo-item" },
+  function inspoTiles() {
+    const add = el("article", { class: "idea inspo-add" },
+      el("h3", {}, "Add your own inspo"),
+      el("p", { class: "muted" }, "Saw a setup you love on Instagram or Pinterest? Screenshot it and upload it here to save it as an idea."),
+      el("input", { id: "inspo-file", class: "sr-only", type: "file", accept: "image/*", multiple: true,
+        onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) addInspo(files); } }),
+      el("label", { class: "btn sm upload", for: "inspo-file", onclick: (e) => {
+        if (mode === "account") return;
+        e.preventDefault();
+        showSignIn("Sign in to save your own inspo. What you've made so far comes with you.");
+      } }, cameraIcon(), "Upload screenshots"),
+      el("div", { class: "muted", id: "inspo-msg", role: "status" }, inspoMsg));
+    const saved = (state.inspo || []).slice().reverse().map((it) => el("article", { class: "idea inspo-item" },
       el("a", { href: "/api/inspo/" + it.id, target: "_blank", rel: "noopener" },
-        el("img", { class: "inspo-shot", src: "/api/inspo/" + it.id, alt: it.note || "Saved screenshot", loading: "lazy" })),
+        el("img", { class: "inspo-shot", src: "/api/inspo/" + it.id, alt: it.note || "Your inspo screenshot", loading: "lazy" })),
+      el("div", { class: "chips" }, el("span", { class: "tag mine-tag" }, "Your inspo")),
       el("input", { class: "field inspo-note", value: it.note || "", placeholder: "Add a note", "aria-label": "Note",
         onchange: (e) => { it.note = e.target.value.trim().slice(0, 200); save(); } }),
       el("div", { class: "actions" },
         el("button", { class: "btn sm", type: "button", onclick: () => pickDay(inspoIdea(it)) }, "Schedule"),
-        el("button", { class: "ghost", type: "button", onclick: () => removeInspo(it) }, "Remove")))));
+        el("button", { class: "ghost", type: "button", onclick: () => removeInspo(it) }, "Delete"))));
+    return [add, ...saved];
   }
+  let inspoMsg = "";
+  function setInspoMsg(text) { inspoMsg = text; const m = $("#inspo-msg"); if (m) m.textContent = text; }
   function inspoIdea(it) {
     const id = "inspo-" + it.id;
     let idea = state.custom.find((c) => c.id === id);
@@ -726,34 +728,43 @@
     idea.title = it.note || "Idea from my inspo";
     return idea;
   }
+  // Saved until you delete them. Asks first, and asks whether a day it's planned on keeps it.
   async function removeInspo(it) {
+    if (!confirm("Delete this inspo?")) return;
+    const id = "inspo-" + it.id;
+    const days = Object.keys(state.schedule).filter((k) => (state.schedule[k] || []).some((x) => x.id === id)).sort();
+    const fmt = (k) => new Date(k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const keepDays = days.length > 0 && confirm("It's planned for " + days.map(fmt).join(", ") + ". Keep it on the calendar? (OK keeps it, Cancel takes it off.)");
     try { await fetch("/api/inspo/" + it.id, { method: "DELETE" }); } catch (e) { /* removed from the list anyway */ }
     state.inspo = state.inspo.filter((x) => x.id !== it.id);
-    save(); renderInspo();
+    if (!keepDays) {
+      for (const k of days) { state.schedule[k] = state.schedule[k].filter((x) => x.id !== id); if (!state.schedule[k].length) delete state.schedule[k]; }
+      state.custom = state.custom.filter((c) => c.id !== id);
+    }
+    save(); renderIdeas(); renderWeek();
   }
   async function addInspo(files) {
-    const msg = $("#inspo-msg");
     let added = 0;
     for (const [n, file] of files.entries()) {
-      msg.textContent = "Saving " + (n + 1) + " of " + files.length + "…";
+      setInspoMsg("Saving " + (n + 1) + " of " + files.length + "…");
       const image = await shrink(file, 1080, 0.75, 600000);
       if (!image) continue;
       try {
         const res = await fetch("/api/inspo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }) });
         if (res.status === 401) { showSignIn("Sign in to save inspo screenshots."); break; }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { msg.textContent = data.error === "too-many-inspo" ? "Your inspo is full. Remove a few to add more." : "Couldn't save that screenshot. Try again."; return; }
+        if (!res.ok) { setInspoMsg(data.error === "too-many-inspo" ? "Your inspo is full. Delete a few to add more." : "Couldn't save that screenshot. Try again."); return; }
         state.inspo.push({ id: data.id, note: "", at: Date.now() });
         added++;
-        save(); renderInspo();
+        save(); renderIdeas();
       } catch (e) {
-        msg.textContent = "Couldn't reach the app. Check your connection and try again."; return;
+        setInspoMsg("Couldn't reach the app. Check your connection and try again."); return;
       }
     }
-    msg.textContent = added ? "Saved " + added + " screenshot" + (added === 1 ? "" : "s") + "." : "";
+    setInspoMsg(added ? "Saved " + added + " screenshot" + (added === 1 ? "" : "s") + "." : "");
   }
 
-  function renderAll() { renderInspo(); renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
+  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
