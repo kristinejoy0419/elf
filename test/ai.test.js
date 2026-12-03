@@ -92,3 +92,17 @@ test("when Google says the model is overloaded, another Flash model answers", as
   };
   assert.deepStrictEqual(await callGemini({}, { env: { GEMINI_API_KEY: "g", GEMINI_MODEL: "gemini-flash-latest" }, fetchImpl }), { ok: 2 });
 });
+
+test("when a Gemini model hangs, another Flash model answers in the time left", async () => {
+  const { callGemini } = require("../server/ai");
+  const asked = [];
+  const fetchImpl = (url, opts = {}) => {
+    if (url.includes("/models?")) return Promise.resolve({ ok: true, json: async () => ({ models: [{ name: "models/gemini-9-flash-lite", supportedGenerationMethods: ["generateContent"] }] }) });
+    asked.push(url);
+    if (url.includes("flash-lite")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "hi" }] } }] }) });
+    return new Promise((resolve, reject) => opts.signal.addEventListener("abort", () => reject(Object.assign(new Error("t"), { name: "TimeoutError" }))));
+  };
+  const data = await callGemini({ contents: [] }, { env: { GEMINI_API_KEY: "k" }, fetchImpl, timeoutMs: 200 });
+  assert.strictEqual(data.candidates[0].content.parts[0].text, "hi");
+  assert.ok(asked.some((u) => u.includes("flash-lite")));
+});

@@ -99,6 +99,7 @@ async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetc
   if (!key) throw Object.assign(new Error("GEMINI_API_KEY is not set"), { code: "no-key" });
   // Newer Flash models "think" before answering, which can take longer than a web request should.
   // These jobs are simple, so ask for little or no thinking; drop that setting if a model refuses it.
+  let limit = timeoutMs;
   const ask = async (model, thinking) => {
     const config = Object.assign({}, body.generationConfig || {}, thinking ? { thinkingConfig: thinking } : {});
     try {
@@ -106,11 +107,11 @@ async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetc
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify(Object.assign({}, body, { generationConfig: config })),
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: AbortSignal.timeout(limit)
       });
     } catch (e) {
       if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        throw Object.assign(new Error("Gemini (" + model + ") took longer than " + timeoutMs / 1000 + " seconds"), { code: "timeout", reason: "Google took too long to answer" });
+        throw Object.assign(new Error("Gemini (" + model + ") took longer than " + Math.round(limit / 1000) + " seconds"), { code: "timeout", reason: "Google took too long to answer" });
       }
       throw Object.assign(new Error("Couldn't reach Gemini: " + (e && e.message)), { code: "error" });
     }
@@ -126,7 +127,19 @@ async function callGemini(body, { env = process.env, fetchImpl = globalThis.fetc
     return r;
   };
   let model = env.GEMINI_MODEL || workingModel || MODEL_DEFAULT;
-  let res = await tryModel(model);
+  let res;
+  if (env.GEMINI_MODEL) res = await tryModel(model);
+  else {
+    // If a model hangs, give it half the time, then try another Flash model (lite first) with the rest.
+    limit = Math.round(timeoutMs / 2);
+    try { res = await tryModel(model); } catch (e) {
+      if (e.code !== "timeout") throw e;
+      const other = (await flashModels(key, fetchImpl).catch(() => [])).find((n) => n !== model);
+      if (!other) throw e;
+      model = other; limit = timeoutMs - limit;
+      res = await tryModel(model);
+    }
+  }
   if ((res.status === 404 || res.status === 400) && !env.GEMINI_MODEL) {
     const other = await pickModel(key, fetchImpl).catch(() => null);
     if (other && other !== model) { model = other; res = await tryModel(model); }
