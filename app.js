@@ -525,9 +525,8 @@
     ];
     // Pinterest results are often off, so they go last.
     const group = (x) => x.r.idea.source === "Another mom" ? 0 : x.r.idea.source === "Pinterest" ? 3 : (x.r.idea.image || x.r.idea.thumbnail) ? 1 : 2;
-    const order = [0, 1, 2, 3].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g)));
+    const order = withoutRepeats([0, 1, 2, 3].flatMap((g) => mixIdeas(all.filter((x) => group(x) === g))));
     lastShown = order.slice(0, 12).map((x) => x.r.idea.id);
-    shownIdeas = order.map((x) => x.r.idea);
     const more = el("article", { class: "idea more-tile" },
       el("h3", {}, "Want more?"),
       el("p", { class: "muted" }, "Get a fresh batch of ideas for your props."),
@@ -537,9 +536,7 @@
 
   // ---------- duplicates ----------
   // Two ideas are the same setup when they share a picture, or most of the words in their titles
-  // (leaving out little words and "elf"). The first one in the list stays; the rest are deleted, with Undo.
-  let shownIdeas = [];
-  let lastDupes = null;
+  // (leaving out little words and "elf").
   const STOP = new Set("a an the and or of on in into to for with from at by up his her its your my our their elf elfs elves elfie buddy".split(" "));
   function titleWords(t) {
     return new Set(String(t || "").toLowerCase().replace(/[-'’]/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
@@ -554,19 +551,37 @@
     if (both === wa.size && both === wb.size) return true;
     return Math.min(wa.size, wb.size) >= 2 && both / new Set([...wa, ...wb]).size >= 0.6;
   }
+  // The same idea planned on more than one day: keep the first, take the later ones off.
+  // A day with a photo, a comment or marked done always stays.
   function removeDuplicates() {
-    const kept = [], dupes = [];
-    for (const idea of shownIdeas) (kept.some((k) => sameIdea(k, idea)) ? dupes : kept).push(idea);
-    const note = $("#fill-note");
-    if (!dupes.length) { note.textContent = "No duplicates found."; return; }
-    for (const d of dupes) if (!state.hidden.includes(d.id)) state.hidden.push(d.id);
-    lastDupes = dupes.map((d) => d.id);
-    save(); renderIdeas();
-    note.replaceChildren("Removed " + dupes.length + " duplicate" + (dupes.length === 1 ? "" : "s") + ". ",
+    const note = $("#dedupe-note");
+    const before = { schedule: JSON.parse(JSON.stringify(state.schedule)), removed: (state.removed || []).slice() };
+    const kept = [];
+    let n = 0;
+    for (const key of Object.keys(state.schedule).sort()) {
+      const list = state.schedule[key];
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i], idea = getIdea(it.id);
+        const dup = idea && kept.some((k) => k.id === idea.id || sameIdea(k, idea));
+        if (dup && !it.photo && !it.done && !it.comment) {
+          list.splice(i--, 1); n++;
+          if (!list.some((x) => x.id === it.id)) state.removed = [...new Set([...(state.removed || []), key + "|" + it.id])].slice(-500);
+        } else if (idea) kept.push(idea);
+      }
+      if (!list.length) delete state.schedule[key];
+    }
+    if (!n) { note.textContent = "No duplicates on your calendar."; return; }
+    save(); renderWeek(); if (state.generated) renderIdeas();
+    note.replaceChildren("Removed " + n + " duplicate" + (n === 1 ? "" : "s") + ". ",
       el("button", { class: "linkish", type: "button", onclick: () => {
-        state.hidden = state.hidden.filter((id) => !lastDupes.includes(id));
-        lastDupes = null; note.textContent = ""; save(); renderIdeas();
+        state.schedule = before.schedule; state.removed = before.removed;
+        note.textContent = ""; save(); renderWeek(); if (state.generated) renderIdeas();
       } }, "Undo"));
+  }
+  // Ideas in the row never repeat: a look-alike of one already shown is left out.
+  function withoutRepeats(list) {
+    const kept = [];
+    return list.filter((x) => { const dup = kept.some((k) => sameIdea(k, x.r.idea)); if (!dup) kept.push(x.r.idea); return !dup; });
   }
 
   // Mix the list so neighbors use different props and come from different places, put ideas
@@ -908,7 +923,7 @@
     $("#generate").addEventListener("click", () => {
       state.seen = (state.seen || []).concat(lastShown).slice(-200);
       state.round = (state.round || 0) + 1;
-      state.generated = true; $("#fill").hidden = $("#dedupe").hidden = false; save(); loadFeed();
+      state.generated = true; $("#fill").hidden = false; save(); loadFeed();
       if (location.protocol !== "file:") askAI(); else { document.body.classList.remove("calendar-only"); $("#ideas").scrollIntoView({ behavior: "smooth" }); }
     });
     $("#open-recap").addEventListener("click", openRecap);
@@ -1063,7 +1078,7 @@
     setInspoMsg(added ? "Saved " + added + " screenshot" + (added === 1 ? "" : "s") + "." : "");
   }
 
-  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = $("#dedupe").hidden = !state.generated; }
+  function renderAll() { renderProps(); renderTags(); renderIdeas(); renderWeek(); $("#fill").hidden = !state.generated; }
 
   // Highlight the nav link for the section you're looking at.
   function trackNav() {
@@ -1239,7 +1254,7 @@
     mode = "preview";
     state = withDefaults({ generated: true });
     $("#kid").value = state.note;
-    $("#fill").hidden = $("#dedupe").hidden = false;
+    $("#fill").hidden = false;
     $("#preview-bar").hidden = false;
     renderAll();
     loadFeed();
