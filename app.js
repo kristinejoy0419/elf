@@ -1136,10 +1136,15 @@
           title: edit ? "Edit photo or reaction" : null, onclick: edit },
           el("div", { class: "recap-day" }, String(c.day)),
           pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
-          main ? el("div", { class: "recap-name" }, main.idea.title) : null,
-          main && main.it.comment ? el("div", { class: "recap-quote" }, "\u201c" + main.it.comment + "\u201d") : null,
+          // Your kid's reaction is the caption; the idea's name only shows when there isn't one.
+          main && recapCaption(main) ? el("div", { class: main.it.comment ? "recap-quote" : "recap-name" }, recapCaption(main)) : null,
           c.items.length > 1 ? el("div", { class: "recap-more" }, "+" + (c.items.length - 1) + " more") : null);
       }));
+  }
+  // A day's caption: the kid's reaction in quotes, else the idea's name (a plain "Elf day" says nothing, so none).
+  function recapCaption(main) {
+    if (main.it.comment) return "\u201c" + main.it.comment + "\u201d";
+    return main.idea.id === PHOTO_ONLY.id ? "" : main.idea.title;
   }
   function loadImage(src) {
     return new Promise((resolve) => {
@@ -1187,13 +1192,10 @@
       }
       x.fillStyle = "rgba(20,55,42,.85)"; x.fillRect(cx + 12, cy + 12, 40, 30);
       x.fillStyle = "#fff"; x.font = "700 18px system-ui, sans-serif"; x.fillText(String(cell.day), cx + 20, cy + 18);
-      if (main) {
-        x.fillStyle = "#2B2A24"; x.font = "700 16px system-ui, sans-serif";
-        x.fillText(fitText(x, main.idea.title, iw), cx + 12, cy + 172);
-        if (main.it.comment) {
-          x.fillStyle = "#6B6255"; x.font = "italic 15px Georgia, serif";
-          x.fillText(fitText(x, "\u201c" + main.it.comment + "\u201d", iw), cx + 12, cy + 198);
-        }
+      if (main && recapCaption(main)) {
+        if (main.it.comment) { x.fillStyle = "#6B6255"; x.font = "italic 16px Georgia, serif"; }
+        else { x.fillStyle = "#2B2A24"; x.font = "700 16px system-ui, sans-serif"; }
+        x.fillText(fitText(x, recapCaption(main), iw), cx + 12, cy + 172);
       }
     }
     const link = el("a", { href: c.toDataURL("image/jpeg", 0.9), download: "elf-on-the-shelf-" + MONTHS[recapMonth.getMonth()].toLowerCase() + "-" + recapMonth.getFullYear() + ".jpg" });
