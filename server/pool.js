@@ -129,6 +129,12 @@ async function unshare(user, id, opts = {}) {
   if (left.length !== items.length) await store(left, opts);
 }
 
+// Whether this person's screenshot is in the pool right now.
+async function isShared(user, id, opts = {}) {
+  const owner = userKey(user);
+  return (await load(opts)).some((x) => x.owner === owner && x.id === id);
+}
+
 // Where to find a shared picture, without saying whose it is.
 async function find(pid, opts = {}) {
   if (!PID_RE.test(String(pid))) return null;
@@ -153,4 +159,4 @@ async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = 
 
 function clearCache() { cache = null; }
 
-module.exports = { share, unshare, find, matching, describe, cleanBox, clearCache };
+module.exports = { share, unshare, isShared, find, matching, describe, cleanBox, clearCache };

@@ -243,8 +243,10 @@ async function api(req, res, url) {
       return send(res, 200, "image/jpeg", buf, { "Cache-Control": "private, max-age=31536000, immutable" });
     }
     if (req.method === "DELETE") {
+      // Deleting takes it off your own list. If it's shared, other moms keep it (picture and all);
+      // turning sharing off first is how to take it back from them.
+      if (await pool.isShared(user, insp[1]).catch(() => false)) return json(res, 200, { ok: true, keptForOthers: true });
       await inspo.deleteInspo(user, insp[1]);
-      await pool.unshare(user, insp[1]).catch((e) => console.warn("Unsharing inspo:", e.message));
       return json(res, 200, { ok: true });
     }
   }
