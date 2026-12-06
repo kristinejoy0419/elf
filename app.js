@@ -231,7 +231,7 @@
     return IDEAS.concat(state.custom).map((idea) => {
       const have = idea.needs.filter(hasProp);
       const missing = idea.needs.filter((n) => !hasProp(n));
-      let score = have.length * 2;
+      let score = have.length * 2 - missing.length * 3; // with any materials on, ones you can make tonight still come first
       if (idea.mine) score += 2 + (idea.rating || 0); // your own setups, more so the ones your kid loved
       for (const t of idea.tags) {
         if (interests.some((w) => w.includes(t) || t.includes(w))) score += 3;
@@ -241,7 +241,7 @@
       return { idea, have, missing, score };
     })
       // A screenshot you saved already has its own tile at the front, so it isn't listed twice.
-      .filter((r) => !r.idea.inspo && !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine) && !r.idea.tags.some((t) => avoid.includes(t)))
+      .filter((r) => !r.idea.inspo && !isHidden(r.idea) && (r.missing.length === 0 || r.idea.mine || state.anyMaterials) && !r.idea.tags.some((t) => avoid.includes(t)))
       .sort((a, b) => b.score - a.score);
   }
 
@@ -274,6 +274,8 @@
   const COMMON = window.ELF_COMMON_PROPS || [];
   const isCommon = (p) => COMMON.some((c) => c.toLowerCase() === p.toLowerCase());
   function renderProps() {
+    const any = $("#any-materials");
+    if (any) any.checked = !!state.anyMaterials;
     const box = $("#props");
     const has = (c) => state.props.some((p) => p.toLowerCase() === c.toLowerCase());
     box.replaceChildren(
@@ -406,7 +408,7 @@
   function rankedAI() {
     const avoid = dislikes();
     const used = new Set(Object.values(state.schedule).flat().map((it) => it.id));
-    return state.ai.filter((i) => !used.has(i.id) && !isHidden(i) && !i.tags.some((t) => avoid.includes(t)) && i.needs.every(hasProp)).map((idea) => ({ idea }));
+    return state.ai.filter((i) => !used.has(i.id) && !isHidden(i) && !i.tags.some((t) => avoid.includes(t)) && (state.anyMaterials || i.needs.every(hasProp))).map((idea) => ({ idea }));
   }
   function renderAIIdea(idea) {
     return el("article", { class: "idea ai", "data-id": idea.id }, hideIdea(idea),
@@ -427,7 +429,7 @@
     const liked = likedTags();
     const interests = interestWords();
     return feed.ideas
-      .filter((i) => !isHidden(i) && !avoid.some((a) => i.title.toLowerCase().includes(a)) && (i.needs || []).every(hasProp))
+      .filter((i) => !isHidden(i) && !avoid.some((a) => i.title.toLowerCase().includes(a)) && (state.anyMaterials || (i.needs || []).every(hasProp)))
       .map((idea) => {
         let score = idea.uses.length * 2;
         for (const t of idea.tags) { if (interests.includes(t)) score += 3; score += liked[t] || 0; }
@@ -593,13 +595,14 @@
     return out;
   }
 
-  function renderBuiltIn({ idea, have }) {
+  function renderBuiltIn({ idea, have, missing }) {
     return el("article", { class: "idea", "data-id": idea.id }, hideIdea(idea),
         idea.image ? el("img", { class: "shot whole", src: idea.image, alt: "", loading: "lazy" }) : null,
         el("h3", {}, idea.title),
         el("div", { class: "chips" },
           el("span", { class: "tag" + (idea.mine ? " mine-tag" : "") }, idea.mine ? "Your idea" : "Elf planner"),
           have.length ? el("span", { class: "tag" }, "Uses: " + have.join(", ")) : null,
+          missing && missing.length ? el("span", { class: "tag need-tag" }, "Pick up: " + missing.join(", ")) : null,
           ...idea.tags.map((t) => el("span", { class: "tag" }, t))),
         idea.steps.length ? el("ol", { class: "steps" }, ...idea.steps.map((s) => el("li", {}, s))) : null,
         el("div", { class: "muted" }, idea.minutes ? "About " + idea.minutes + " minutes" : ""),
@@ -903,6 +906,7 @@
     $("#kid").value = state.note;
     $("#kid").addEventListener("input", (e) => { state.note = e.target.value; save(); if (state.generated) renderIdeas(); });
     $("#fill").addEventListener("click", fillCalendar);
+    $("#any-materials").addEventListener("change", (e) => { state.anyMaterials = e.target.checked; save(); renderAll(); });
     $("#dedupe").addEventListener("click", removeDuplicates);
     // One button does it all: built-in ideas, the web feed, and AI ideas when the server has a Gemini key.
     $("#generate").addEventListener("click", () => {
