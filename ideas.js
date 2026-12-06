@@ -5,7 +5,7 @@ window.ELF_COMMON_PROPS = [
   "Toy cars", "LEGO bricks", "Mini marshmallows", "Cereal", "Flour or sugar", "Bowls & cups",
   "Cotton balls", "Sticky notes", "Candy canes", "Christmas ornaments", "Socks", "Dish towel",
   "Fruit", "Vegetables", "Candy", "Dog biscuits", "Eggs", "Action figures", "Plates",
-  "Craft supplies", "Markers"
+  "Craft supplies", "Markers", "Air fryer"
 ];
 
 // Built-in idea library. Each idea lists the props it needs (matched loosely against what
@@ -176,5 +176,7 @@ window.ELF_IDEAS = [
   { id: "syrup-straw", title: "Drinking the maple syrup", needs: ["maple syrup", "straw"], tags: ["silly", "baking"], minutes: 5, image: "/idea-pics/syrup-straw.jpg",
     steps: ["Put a straw in the maple syrup bottle", "Elf leans on it like it's sipping"] },
   { id: "googly-elf", title: "Googly-eyed elf", needs: ["googly eyes"], tags: ["silly"], minutes: 5, image: "/idea-pics/googly-elf.jpg",
-    steps: ["Stick googly eyes over the elf's eyes", "Sit it somewhere front and center to surprise everyone"] }
+    steps: ["Stick googly eyes over the elf's eyes", "Sit it somewhere front and center to surprise everyone"] },
+  { id: "chat-cooked", title: "Chat, I'm cooked", needs: ["air fryer"], tags: ["silly", "quick"], minutes: 5, image: "/idea-pics/chat-cooked.jpg",
+    steps: ["Print or write a sign that says \"Chat, I'm cooked\" (pixel sunglasses optional)", "Prop it on top of the air fryer", "Sit the elf (or two) inside the open basket"] }
 ];
