@@ -73,8 +73,6 @@ window.ELF_IDEAS = [
     steps: ["Elf holds a sign: 'Jingle bells, Batman smells'", "A Batman figure stands nearby holding a sign: 'No I don't'"] },
   { id: "clean-your-room", title: "Hurt in your messy room", needs: ["toilet paper", "paper"], tags: ["silly"], minutes: 5, image: "/idea-pics/clean-your-room.jpg",
     steps: ["Wrap the elf's arm, leg and head in toilet paper bandages", "Note: 'Please clean your room! We tried to go in and fell and got hurt! OUCH!'"] },
-  { id: "ice-fishing", title: "Ice fishing for Goldfish", needs: ["jello", "goldfish crackers"], tags: ["baking", "animals"], minutes: 15, image: "/idea-pics/ice-fishing.jpg",
-    steps: ["Set a dish of blue jello and press Goldfish crackers in", "Elf sits at the edge like it's ice fishing"] },
   { id: "candy-rainbow", title: "Candy rainbow", needs: ["candy", "plate", "paper"], tags: ["baking"], minutes: 5, image: "/idea-pics/candy-rainbow.jpg",
     steps: ["Make a ring of Skittles around the edge of a plate", "Note: 'Do you want to see a rainbow? Add hot water'"] },
   { id: "beware-bears", title: "Beware of the bears", needs: ["candy", "paper"], tags: ["animals", "silly"], minutes: 5, image: "/idea-pics/beware-bears.jpg",

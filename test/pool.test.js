@@ -46,3 +46,16 @@ test("isShared tells whether a screenshot is in the pool, so deleting it keeps i
   await pool.unshare(bob, "cccccccccccccccc", { env });
   assert.strictEqual(await pool.isShared(bob, "cccccccccccccccc", { env }), false);
 });
+
+test("the same idea saved by several moms shows once", async () => {
+  pool.clearCache();
+  const carol = { sub: "carol" }, dana = { sub: "dana" };
+  const fish = (title) => async () => ({ ok: true, title, needs: ["goldfish crackers"], steps: [], tags: [] });
+  await pool.share(alice, "1111111111111111", Buffer.from("x"), { env, describe: fish("Elf fishing for Goldfish") });
+  await pool.share(carol, "2222222222222222", Buffer.from("x"), { env, describe: fish("Fishing for goldfish crackers") });
+  await pool.share(carol, "3333333333333333", Buffer.from("x"), { env, describe: fish("Goldfish cracker snowman") });
+  const got = await pool.matching(["goldfish crackers"], dana, { env, matches, haveAll, limit: 10 });
+  assert.strictEqual(got.length, 2);
+  assert.ok(pool.sameTitle("Elf fishing for Goldfish", "Fishing for goldfish crackers"));
+  assert.ok(!pool.sameTitle("Elf fishing for Goldfish", "Goldfish cracker snowman"));
+});

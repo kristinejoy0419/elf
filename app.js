@@ -3,6 +3,8 @@
 
   const IDEAS = window.ELF_IDEAS;
   const byId = Object.fromEntries(IDEAS.map((i) => [i.id, i]));
+  // Built-in ideas taken out as repeats of another one: days already planned with them show the one kept.
+  for (const [gone, kept] of Object.entries({ "ice-fishing": "goldfish-fishing" })) if (!byId[gone] && byId[kept]) byId[gone] = byId[kept];
   const KEY = "elf-on-the-shelf-v1";
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
