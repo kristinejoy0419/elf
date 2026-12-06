@@ -994,7 +994,7 @@
   }
   // Saved until you delete them. Asks first, and asks whether a day it's planned on keeps it.
   async function removeInspo(it) {
-    if (!confirm("Delete this inspo?")) return;
+    if (!confirm(it.shared === false ? "Delete this inspo?" : "Delete this from your inspo? Other moms will still see it as an idea. (To take it back from them, turn off sharing first.)")) return;
     const id = "inspo-" + it.id;
     const days = Object.keys(state.schedule).filter((k) => (state.schedule[k] || []).some((x) => x.id === id)).sort();
     const fmt = (k) => new Date(k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });

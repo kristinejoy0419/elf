@@ -37,3 +37,12 @@ test("turning sharing off, or a screenshot that isn't one setup, keeps it out", 
   assert.strictEqual(down.reason, "ai-down");
   assert.strictEqual((await pool.matching(["string"], bob, { env, matches, haveAll })).length, 0);
 });
+
+test("isShared tells whether a screenshot is in the pool, so deleting it keeps it for others", async () => {
+  pool.clearCache();
+  await pool.share(bob, "cccccccccccccccc", Buffer.from("x"), { env, describe: yes });
+  assert.strictEqual(await pool.isShared(bob, "cccccccccccccccc", { env }), true);
+  assert.strictEqual(await pool.isShared(alice, "cccccccccccccccc", { env }), false);
+  await pool.unshare(bob, "cccccccccccccccc", { env });
+  assert.strictEqual(await pool.isShared(bob, "cccccccccccccccc", { env }), false);
+});
