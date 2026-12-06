@@ -141,6 +141,21 @@ async function find(pid, opts = {}) {
   return (await load(opts)).find((x) => x.pid === pid) || null;
 }
 
+// Same check the browser uses for repeats (app.js sameIdea): titles with the same words, or mostly
+// the same words, are one idea. Small words and "elf" don't count; plurals count as singular.
+const STOP = new Set("a an the and or of on in into to for with from at by up his her its your my our their elf elfs elves elfie buddy".split(" "));
+function titleWords(t) {
+  return new Set(String(t || "").toLowerCase().replace(/[-'\u2019]/g, "").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
+    .filter((w) => w && !STOP.has(w)).map((w) => w.replace(/(ies)$/, "y").replace(/s$/, "")));
+}
+function sameTitle(a, b) {
+  const wa = titleWords(a), wb = titleWords(b);
+  if (!wa.size || !wb.size) return false;
+  const both = [...wa].filter((w) => wb.has(w)).length;
+  if (both === wa.size && both === wb.size) return true;
+  return Math.min(wa.size, wb.size) >= 2 && both / new Set([...wa, ...wb]).size >= 0.6;
+}
+
 // Shared inspo that uses at least one of these props, from other people, as feed ideas.
 // Only ones you have everything for.
 async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = {}) {
@@ -151,7 +166,10 @@ async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = 
     return { x, uses: props.filter((p) => matches(text, p)) };
   });
   for (let i = picked.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [picked[i], picked[j]] = [picked[j], picked[i]]; }
-  return picked.slice(0, limit).map(({ x, uses }) => ({
+  // Several moms often save the same idea: offer it once.
+  const once = [];
+  for (const p of picked) if (!once.some((k) => sameTitle(k.x.title, p.x.title))) once.push(p);
+  return once.slice(0, limit).map(({ x, uses }) => ({
     id: "shared-" + x.pid, source: "Another mom", title: x.title, url: "/api/shared/" + x.pid,
     thumbnail: "/api/shared/" + x.pid, author: "From another mom", uses, needs: x.needs, tags: x.tags, steps: x.steps
   }));
@@ -159,4 +177,4 @@ async function matching(props, user, { limit = 4, matches, haveAll, ...opts } = 
 
 function clearCache() { cache = null; }
 
-module.exports = { share, unshare, isShared, find, matching, describe, cleanBox, clearCache };
+module.exports = { share, unshare, isShared, find, matching, describe, cleanBox, sameTitle, clearCache };
