@@ -1192,16 +1192,16 @@
           el("div", { class: "recap-day" }, String(c.day)),
           pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
           !pic && main && isVacation(main.it) ? vacationIcon(40) : null,
-          // Your kid's reaction is the caption; the idea's name only shows when there isn't one.
+          // Your kid's reaction is the caption; idea names are left off the month view.
           main && recapCaption(main) ? el("div", { class: main.it.comment ? "recap-quote" : "recap-name" }, recapCaption(main)) : null,
           c.items.length > 1 ? el("div", { class: "recap-more" }, "+" + (c.items.length - 1) + " more") : null);
       }));
   }
-  // A day's caption: the kid's reaction in quotes, else the idea's name (a plain "Elf day" says nothing, so none).
+  // A day's caption: the kid's reaction in quotes, or "On vacation". Idea titles stay off the month view.
   function recapCaption(main) {
     if (main.it.comment) return "\u201c" + main.it.comment + "\u201d";
     if (isVacation(main.it)) return "On vacation";
-    return main.idea.id === PHOTO_ONLY.id ? "" : main.idea.title;
+    return "";
   }
   function loadImage(src) {
     return new Promise((resolve) => {
