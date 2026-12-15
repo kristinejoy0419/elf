@@ -221,3 +221,10 @@ body.calendar-only #shelf, body.calendar-only #ideas, body.calendar-only .previe
 .any-toggle input:checked + .switch::after { transform: translateX(18px); }
 .any-toggle input:focus-visible + .switch { outline: 2px solid #2f6b52; outline-offset: 2px; }
 .tag.need-tag { background: #FBE3C8; color: #7A3E0C; border-color: #F0C79B; }
+/* Elf's day off */
+.vacay { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px 12px; border-radius: 12px; border: 1px dashed #7EC8E3; background: linear-gradient(180deg, #E6F5FB 0%, #FFF6E3 100%); font-size: 14px; }
+.vacay strong { color: #14372a; }
+.vacay .card-x { top: 6px; right: 6px; width: 26px; height: 26px; font-size: 18px; }
+.vacay-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: center; margin-top: 4px; font-size: 13px; }
+.photo-btn:has(.vacay-btn) { display: flex; flex-direction: column; }
+.recap-cell .vacay-icon { align-self: center; margin: 6px 0 2px; }
