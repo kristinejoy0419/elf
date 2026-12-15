@@ -37,7 +37,10 @@
   let feed = { status: "idle", ideas: [], sources: null };
   // A day can hold just a photo, with no idea picked first.
   const PHOTO_ONLY = { id: "elf-day", title: "Elf day", needs: [], tags: [], steps: [] };
-  const getIdea = (id) => (id === PHOTO_ONLY.id ? PHOTO_ONLY : null) || byId[id] || state.saved[id] || state.custom.find((i) => i.id === id) ||
+  // The elf can take a day off: the day shows a vacation card instead of a setup.
+  const VACATION = { id: "elf-vacation", title: "Elf's on vacation", needs: [], tags: [], steps: [] };
+  const isVacation = (it) => it && it.id === VACATION.id;
+  const getIdea = (id) => (id === PHOTO_ONLY.id ? PHOTO_ONLY : null) || (id === VACATION.id ? VACATION : null) || byId[id] || state.saved[id] || state.custom.find((i) => i.id === id) ||
     state.ai.find((i) => i.id === id) || feed.ideas.find((i) => i.id === id);
 
   function withDefaults(s) {
@@ -566,7 +569,7 @@
       const list = state.schedule[key];
       for (let i = 0; i < list.length; i++) {
         const it = list[i], idea = getIdea(it.id);
-        const dup = idea && kept.some((k) => k.id === idea.id || sameIdea(k, idea));
+        const dup = idea && !isVacation(it) && kept.some((k) => k.id === idea.id || sameIdea(k, idea));
         if (dup && !it.photo && !it.done && !it.comment) {
           list.splice(i--, 1); n++;
           if (!list.some((x) => x.id === it.id)) state.removed = [...new Set([...(state.removed || []), key + "|" + it.id])].slice(-500);
@@ -643,8 +646,8 @@
       return el("div", { class: "day" + (day.key === today ? " today" : "") },
         el("div", { class: "day-head" }, el("span", {}, "Dec " + day.date.getDate()),
           el("span", { class: "muted" }, day.date.getDate() === 25 ? "Christmas" : day.name)),
-        ...items.map((it, idx) => renderScheduled(day.key, it, idx)),
-        el("button", { class: "ghost day-btn", type: "button",
+        ...items.map((it, idx) => isVacation(it) ? renderVacation(day.key, idx) : renderScheduled(day.key, it, idx)),
+        items.some(isVacation) ? null : el("button", { class: "ghost day-btn", type: "button",
           onclick: () => pickIdea(day) }, "+ Add idea"),
         items.length ? null : el("div", { class: "photo-btn" },
           el("input", { id: "photo-day-" + day.key, class: "sr-only", type: "file", accept: "image/*",
@@ -652,8 +655,24 @@
               (state.schedule[day.key] = state.schedule[day.key] || []).push({ id: PHOTO_ONLY.id, done: true, comment: "", photo });
               save(); renderWeek();
             }) }),
-          el("label", { class: "ghost upload day-btn", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day")));
+          el("label", { class: "ghost upload day-btn", for: "photo-day-" + day.key, onclick: needAccountForPhotos }, cameraIcon(), "Upload completed day"),
+          el("button", { class: "linkish vacay-btn", type: "button", onclick: () => setVacation(day.key) }, vacationIcon(18), "Elf's on vacation")));
     }));
+  }
+
+  // Mark a day as the elf's day off (only on an empty day), or take it back with the ×.
+  function setVacation(key) {
+    state.schedule[key] = [{ id: VACATION.id, done: false, comment: "", photo: null }];
+    state.removed = (state.removed || []).filter((r) => r !== key + "|" + VACATION.id);
+    save(); renderWeek(); if (state.generated) renderIdeas();
+  }
+  function renderVacation(key, idx) {
+    return el("div", { class: "vacay" },
+      el("button", { class: "card-x", type: "button", "aria-label": "Elf is back: take vacation off this day", title: "Elf is back",
+        onclick: () => unschedule(key, idx) }, "×"),
+      vacationIcon(56),
+      el("strong", {}, "Elf's on vacation!"),
+      el("span", { class: "muted" }, "Be back soon!"));
   }
 
   // Change a finished day's photo or what your kid said, with Save and Cancel.
@@ -795,6 +814,21 @@
           try { await navigator.clipboard.writeText(text()); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Couldn't copy"; }
         } }, "Copy"))
     ].filter(Boolean));
+  }
+  // A little beach day: sun, palm tree and sand.
+  function vacationIcon(size) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 48 48", width: String(size), height: String(size), "aria-hidden": "true", class: "vacay-icon" })) svg.setAttribute(k, v);
+    const add = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); svg.append(n); };
+    add("circle", { cx: "36", cy: "12", r: "7", fill: "#F6B93B" });
+    add("path", { d: "M2 42c8-6 36-6 44 0v4H2z", fill: "#EBCB8B" });
+    add("path", { d: "M2 41c6-2.5 12-2.5 18 0s12 2.5 18 0 6-1.5 8-1v2c-2-.5-4 0-8 1s-12 2.5-18 0-12-2.5-18 0z", fill: "#7EC8E3" });
+    add("path", { d: "M19 41c1-9 2-16 6-22", stroke: "#8B5A2B", "stroke-width": "3", fill: "none", "stroke-linecap": "round" });
+    for (const d of ["M25 19c-4-5-11-6-15-3 5-1 10 0 15 3z", "M25 19c-1-6-6-10-11-10 4 2 8 5 11 10z", "M25 19c3-5 9-7 14-5-5 0-10 2-14 5z", "M25 19c5-2 11 0 13 4-4-2-9-3-13-4z", "M25 19c-5-1-10 2-12 6 4-3 8-5 12-6z"])
+      add("path", { d, fill: "#3E9B5A" });
+    add("circle", { cx: "26", cy: "20", r: "1.6", fill: "#8B5A2B" });
+    return svg;
   }
   function cameraIcon() {
     const ns = "http://www.w3.org/2000/svg";
@@ -1157,6 +1191,7 @@
           title: edit ? "Edit photo or reaction" : null, onclick: edit },
           el("div", { class: "recap-day" }, String(c.day)),
           pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
+          !pic && main && isVacation(main.it) ? vacationIcon(40) : null,
           // Your kid's reaction is the caption; the idea's name only shows when there isn't one.
           main && recapCaption(main) ? el("div", { class: main.it.comment ? "recap-quote" : "recap-name" }, recapCaption(main)) : null,
           c.items.length > 1 ? el("div", { class: "recap-more" }, "+" + (c.items.length - 1) + " more") : null);
@@ -1165,6 +1200,7 @@
   // A day's caption: the kid's reaction in quotes, else the idea's name (a plain "Elf day" says nothing, so none).
   function recapCaption(main) {
     if (main.it.comment) return "\u201c" + main.it.comment + "\u201d";
+    if (isVacation(main.it)) return "On vacation";
     return main.idea.id === PHOTO_ONLY.id ? "" : main.idea.title;
   }
   function loadImage(src) {
