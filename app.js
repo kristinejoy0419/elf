@@ -1156,7 +1156,8 @@
   function monthDays(first) {
     // Monday-first grid: leading blanks, then each day with its scheduled items.
     const lead = (first.getDay() + 6) % 7;
-    const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    // December stops at Christmas, like the main calendar.
+    const count = first.getMonth() === 11 ? 25 : new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const cells = Array.from({ length: lead }, () => null);
     for (let d = 1; d <= count; d++) {
       const date = new Date(first.getFullYear(), first.getMonth(), d);
