@@ -123,7 +123,8 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
 .recap-more { color: var(--ink-soft); }
 
 @media print {
-  @page { size: landscape; margin: 10mm; }
+  /* one US Letter sheet, sideways: the whole month always fits on one page */
+  @page { size: letter landscape; margin: 0.4in; }
   body.printing-recap > *:not(#recap) { display: none !important; }
   body { background: #fff !important; }
   dialog.recap { position: static; display: block; max-width: none; width: 100%; max-height: none; overflow: visible; box-shadow: none; padding: 0; }
@@ -132,6 +133,17 @@ dialog.recap { max-width: 1200px; width: calc(100% - 32px); }
   .recap-scroll { overflow: visible; }
   .recap-grid { min-width: 0; }
   .recap-cell { break-inside: avoid; }
+  dialog.recap { height: 7.6in; overflow: hidden; }
+  dialog.recap > .stack { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+  dialog.recap .section-head { flex: none; }
+  dialog.recap .h2 { font-size: 22px; }
+  .recap-scroll { flex: 1; min-height: 0; }
+  .recap-grid { height: 100%; gap: 5px; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
+  .recap-head { font-size: 11px; }
+  .recap-cell { min-height: 0; overflow: hidden; padding: 5px; gap: 2px; font-size: 10px; }
+  .recap-cell img { flex: 1; min-height: 0; aspect-ratio: auto; }
+  .recap-cell.has-photo .recap-day { top: 8px; left: 8px; font-size: 11px; }
+  .recap-quote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
 }
 
 /* difficulty and fill */

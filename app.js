@@ -1167,7 +1167,11 @@
     return cells;
   }
   function recapTitle() {
-    return "Elf on my Shelf · " + MONTHS[recapMonth.getMonth()] + " " + recapMonth.getFullYear();
+    return recapMonth.getFullYear() + " Elf on the Shelf";
+  }
+  // The month goes under the title, since Prev and Next move between months.
+  function recapSubtitle(done) {
+    return MONTHS[recapMonth.getMonth()] + " · " + (done ? done + " elf day" + (done === 1 ? "" : "s") : "No finished elf days yet");
   }
   function openRecap() {
     const now = new Date();
@@ -1179,7 +1183,7 @@
     $("#recap-title").textContent = recapTitle();
     const cells = monthDays(recapMonth);
     const done = cells.filter((c) => c && c.items.some((x) => x.it.done)).length;
-    $("#recap-meta").textContent = done ? done + " elf day" + (done === 1 ? "" : "s") + " this month" : "No finished elf days this month yet";
+    $("#recap-meta").textContent = recapSubtitle(done);
     $("#recap-grid").replaceChildren(
       ...DAY_NAMES.map((n) => el("div", { class: "recap-head" }, n)),
       ...cells.map((c) => {
@@ -1192,16 +1196,16 @@
           el("div", { class: "recap-day" }, String(c.day)),
           pic ? el("img", { src: pic.it.photo, alt: pic.idea.title }) : null,
           !pic && main && isVacation(main.it) ? vacationIcon(40) : null,
-          // Your kid's reaction is the caption; the idea's name only shows when there isn't one.
+          // Your kid's reaction is the caption; idea names are left off the month view.
           main && recapCaption(main) ? el("div", { class: main.it.comment ? "recap-quote" : "recap-name" }, recapCaption(main)) : null,
           c.items.length > 1 ? el("div", { class: "recap-more" }, "+" + (c.items.length - 1) + " more") : null);
       }));
   }
-  // A day's caption: the kid's reaction in quotes, else the idea's name (a plain "Elf day" says nothing, so none).
+  // A day's caption: the kid's reaction in quotes, or "On vacation". Idea titles stay off the month view.
   function recapCaption(main) {
     if (main.it.comment) return "\u201c" + main.it.comment + "\u201d";
     if (isVacation(main.it)) return "On vacation";
-    return main.idea.id === PHOTO_ONLY.id ? "" : main.idea.title;
+    return "";
   }
   function loadImage(src) {
     return new Promise((resolve) => {
@@ -1227,7 +1231,9 @@
     const x = c.getContext("2d");
     x.fillStyle = "#14372a"; x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = "#fbf6ea"; x.font = "600 52px Georgia, serif"; x.textBaseline = "top";
-    x.fillText(recapTitle(), pad, 48);
+    x.fillText(recapTitle(), pad, 40);
+    x.font = "500 24px system-ui, sans-serif"; x.fillStyle = "#d5e3d9";
+    x.fillText(recapSubtitle(cells.filter((cl) => cl && cl.items.some((it) => it.it.done)).length), pad, 104);
     x.font = "600 20px system-ui, sans-serif"; x.fillStyle = "#d5e3d9";
     DAY_NAMES.forEach((n, i) => x.fillText(n, pad + i * cw + 10, top + 8));
     for (let i = 0; i < cells.length; i++) {
