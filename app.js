@@ -672,7 +672,7 @@
         onclick: () => unschedule(key, idx) }, "×"),
       vacationIcon(56),
       el("strong", {}, "Elf's on vacation!"),
-      el("span", { class: "muted" }, "Out of office. Back soon."));
+      el("span", { class: "muted" }, "Be back soon!"));
   }
 
   // Change a finished day's photo or what your kid said, with Save and Cancel.
